@@ -23,7 +23,7 @@
   
     function showList(sh) {
       sh.innerHTML =
-        `<h2 id="mt">History</h2><p class="sub">Past themes, and the songs that played each day.</p>` +
+        `<h2 id="mt">History</h2><p class="sub">Past themes and their songs</p>` +
         (days.length
           ? `<ul class="hlist">${days
               .map(

@@ -257,7 +257,7 @@ const myQ = () => (state ? state.queue : []).filter((x) => x.mine);
 /* ---- queue a track ---- */
 function openQueue() {
   openSheet(
-    `<h2 id="mt">Queue a track</h2><p class="sub">Paste a YouTube link, or enter a song and artist.</p>
+    `<h2 id="mt">Queue a track</h2><p class="sub">Paste a YouTube link, or enter a song and artist</p>
   <label class="fld"><span>YouTube link</span><input id="qL" type="url" placeholder="https://" autocomplete="off"></label>
   <div class="or">or</div>
   <div class="two"><label class="fld"><span>Song</span><input id="qS" autocomplete="off"></label><label class="fld"><span>Artist</span><input id="qA" autocomplete="off"></label></div>
@@ -320,7 +320,7 @@ function openQueue() {
 /* ---- shoutout ---- */
 function openShout() {
   openSheet(
-    `<h2 id="mt">Drop a shoutout</h2><p class="sub">It shows in the banner for everyone for the next ${duration(L.shoutHours)}, with your name: <b>${esc(myName())}</b>.</p>
+    `<h2 id="mt">Drop a shoutout</h2><p class="sub">It shows in the banner for the next ${duration(L.shoutHours)}, with your name: <b>${esc(myName())}</b></p>
   <label class="fld"><span>Your shoutout</span><textarea id="sT" maxlength="${L.shoutLen}"></textarea></label><p class="count" id="sC">0 / ${L.shoutLen}</p>
   <p class="msg" id="sM" role="status"></p>
   <div class="row"><button class="btn ghost" type="button" data-close>Close</button><button class="btn" type="button" id="sB">Shoutout</button></div>`,
@@ -367,7 +367,7 @@ function openUpNext() {
         : "";
       return `<li class="${x.auto ? "auto" : ""}"><span>${esc(song || x.title)}<small>${esc(artist)}${x.auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${mv}${x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""}</li>`;
     };
-    return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio.</p>
+    return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio</p>
     ${q.length ? `<ul class="list">${q.map(item).join("")}</ul>` : '<p class="sub">Nothing lined up yet.</p>'}
     ${s.length ? `<h3>${isAdmin() ? "Shoutouts" : "Your shoutouts"}</h3><ul class="list">${s.map((x) => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button type="button" data-s="${x.id}" aria-label="Remove shoutout">Remove</button></li>`).join("")}</ul>` : ""}
     <div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`;
@@ -393,7 +393,7 @@ function openUpNext() {
 /* ---- default playlist (plays when nothing is queued and the radio has no picks; it also seeds the radio) ---- */
 async function openPlaylist() {
   openSheet(
-    `<h2 id="mt">Default playlist</h2><p class="sub">Plays when nobody has queued anything and the radio can’t find similar songs. It also gives the radio its first songs to build on. Changing it starts it again from the top.</p>
+    `<h2 id="mt">Default playlist</h2><p class="sub">Plays when the queue is empty</p>
   <label class="fld"><span>YouTube playlist or video link</span><input id="pU" type="url" placeholder="https://" autocomplete="off"></label>
   <p class="msg" id="pM" role="status"></p>
   <div class="row"><button class="btn ghost" type="button" data-close>Close</button><button class="btn" type="button" id="pS">Save playlist</button></div>`,
@@ -485,7 +485,7 @@ function openTheme(mode) {
   const t = state && state.theme,
     edit = mode === "edit";
   openSheet(
-    `<h2 id="mt">${edit ? "Edit today’s theme" : "Choose today’s theme"}</h2><p class="sub">${edit ? "Fix a typo or change it." : "You were first in today. Pick a music theme for everyone. The radio will keep to it."}</p>
+    `<h2 id="mt">${edit ? "Edit today’s theme" : "Choose today’s theme"}</h2><p class="sub">${edit ? "Fix or change it" : "First in, okay keeno! You get to pick the theme"}</p>
   <label class="fld"><span>Title</span><input id="tt" maxlength="${L.titleLen}" autocomplete="off" value="${esc(edit && t ? t.title : "")}"></label><p class="count" id="c1">0 / ${L.titleLen}</p>
   <label class="fld"><span>Description</span><textarea id="td" maxlength="${L.descLen}">${esc(edit && t ? t.description : "")}</textarea></label><p class="count" id="c2">0 / ${L.descLen}</p>
   <p class="msg" id="tm" role="status"></p>
