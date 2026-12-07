@@ -34,11 +34,12 @@
 }
 html {
   height: 100%;
+  overflow: hidden; /* the page never scrolls, so the sand stays where the stage is */
 }
 body {
   margin: 0;
   height: 100%;
-  overflow-x: hidden;
+  overflow: hidden;
   background: #fff;
   color: var(--ink);
   font-family: var(--f);
@@ -47,15 +48,16 @@ body {
 #c {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 3;
 }
 .ui {
   position: relative;
   z-index: 2;
-  min-height: 100%;
+  height: 100vh;
+  height: 100dvh;
   max-width: 1240px;
   margin: 0 auto;
   padding: 14px 32px 16px;
@@ -161,7 +163,7 @@ header {
   color: var(--mu);
 }
 .song {
-  font-size: 15px;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -287,7 +289,7 @@ header {
 main {
   position: relative;
   flex: 1;
-  min-height: 520px;
+  min-height: 0;
   display: grid;
 }
 .cta {
@@ -664,4 +666,70 @@ textarea:focus-visible {
   padding: 0 16px;
   font-size: 13px;
   border-radius: 12px;
+}
+
+/* phones: everything fits in one screen, no scrolling */
+@media (max-width: 640px) {
+  .ui {
+    padding: 8px 12px 10px;
+    gap: 6px;
+  }
+  .theme {
+    min-height: 28px;
+    padding: 0 2px;
+    gap: 8px;
+  }
+  .theme b {
+    font-size: 15px;
+  }
+  .theme .tl {
+    display: none;
+  }
+  header {
+    padding: 8px 12px;
+    gap: 6px 8px;
+    border-radius: 20px;
+  }
+  .np {
+    flex: 1 1 100%;
+    max-width: 100%;
+    gap: 8px;
+  }
+  .song,
+  #shout {
+    font-size: 12px;
+  }
+  .sep {
+    display: none;
+  }
+  .sh {
+    flex: 1 1 0;
+    gap: 8px;
+  }
+  .ib {
+    width: 30px;
+    height: 30px;
+  }
+  nav {
+    gap: 6px;
+  }
+  .pill {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    padding: 0 6px;
+    gap: 6px;
+    font-size: 12.5px;
+    border-radius: 14px;
+    white-space: nowrap;
+  }
+  .pill svg {
+    display: none;
+  }
+  .foot {
+    font-size: 11px;
+  }
+  .hint {
+    bottom: 0;
+  }
 }

@@ -77,7 +77,7 @@ if (!anon) {
   anon = "Anonymous " + R.names[Math.floor(Math.random() * R.names.length)];
   store.set("pr.anon", anon);
 }
-const myName = () => (store.get("pr.name") || "").trim() || anon;
+const myName = () => (state && state.me && state.me.admin && state.me.name) || (store.get("pr.name") || "").trim() || anon; /* an admin's name is set on the server */
 
 /* ======================= API ======================= */
 let state = null,
@@ -367,7 +367,7 @@ function openUpNext() {
         : "";
       return `<li class="${x.auto ? "auto" : ""}"><span>${esc(song || x.title)}<small>${esc(artist)}${x.auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${mv}${x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""}</li>`;
     };
-    return `<h2 id="mt">Up next</h2><p class="sub">Queued tracks play first. Dotted ones are what the radio has lined up if nothing is queued.</p>
+    return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio.</p>s
     ${q.length ? `<ul class="list">${q.map(item).join("")}</ul>` : '<p class="sub">Nothing lined up yet.</p>'}
     ${s.length ? `<h3>${isAdmin() ? "Shoutouts" : "Your shoutouts"}</h3><ul class="list">${s.map((x) => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button type="button" data-s="${x.id}" aria-label="Remove shoutout">Remove</button></li>`).join("")}</ul>` : ""}
     <div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`;
@@ -426,6 +426,14 @@ async function openPlaylist() {
 
 /* ---- your name ---- */
 function openName() {
+  if (isAdmin()) {
+    openSheet(
+      `<h2 id="mt">Your name</h2><p class="sub">You’re signed in as an admin, so your name is <b>${esc(myName())}</b> on every device. It’s set in <code>ADMIN_EMAILS</code>.</p>
+  <div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`,
+      () => {},
+    );
+    return;
+  }
   openSheet(
     `<h2 id="mt">Your name</h2><p class="sub">It only appears on your shoutouts. Leave it empty and you’ll be <b>${esc(anon)}</b>.</p>
   <label class="fld"><span>Display name</span><input id="nN" maxlength="30" autocomplete="off" value="${esc(store.get("pr.name") || "")}" placeholder="${esc(anon)}"></label>
