@@ -622,26 +622,27 @@ console.log("The default playlist");
 {
   const w = fresh();
   await state(w);
+  const { token } = await adminToken(w);
+  const ad = { ...A, cookie: "pr_admin=" + token };
   let r = await w.call("GET", "/api/playlist", null, A);
   assert.equal(r.body.count, 3);
   assert.match(r.body.source, /PLstart/);
-  r = await w.call("POST", "/api/playlist", { url: "not a link" }, A);
-  assert.equal(r.status, 400);
   r = await w.call("POST", "/api/playlist", { url: "https://www.youtube.com/playlist?list=PLnew" }, A);
+  assert.equal(r.status, 403);
+  assert.match(r.body.message, /Only admins can change the default playlist/);
+  assert.match((await w.call("GET", "/api/playlist", null, B)).body.source, /PLstart/);
+  ok("ordinary listeners can't change the default playlist");
+  r = await w.call("POST", "/api/playlist", { url: "not a link" }, ad);
+  assert.equal(r.status, 400);
+  r = await w.call("POST", "/api/playlist", { url: "https://www.youtube.com/playlist?list=PLnew" }, ad);
   assert.equal(r.status, 200);
   assert.match((await w.call("GET", "/api/playlist", null, B)).body.source, /PLnew/);
-  ok("anyone can change the default playlist from the page, and it is checked first");
-  await w.call("POST", "/api/playlist", { url: "https://youtu.be/" + CAT[0].id }, A);
-  await w.call("POST", "/api/playlist", { url: "https://youtu.be/" + CAT[1].id }, A);
-  r = await w.call("POST", "/api/playlist", { url: "https://youtu.be/" + CAT[2].id }, A);
-  assert.equal(r.status, 429);
-  const { token } = await adminToken(w);
-  r = await w.call("POST", "/api/playlist", { url: "https://youtu.be/" + CAT[2].id }, { ...A, cookie: "pr_admin=" + token });
-  assert.equal(r.status, 200);
-  ok("changes are limited per person, but not for an admin");
-  r = await w.call("POST", "/api/playlist", { url: "https://youtu.be/SHORTSHORTS" }, { ...B });
+  for (let i = 0; i < 6; i++) assert.equal((await w.call("POST", "/api/playlist", { url: "https://youtu.be/" + CAT[0].id }, ad)).status, 200);
+  ok("an admin can change it, as often as they like, and it is checked first");
+  r = await w.call("POST", "/api/playlist", { url: "https://youtu.be/SHORTSHORTS" }, ad);
   assert.equal(r.status, 422);
-  ok("a playlist with nothing playable in it is refused");
+  assert.match(r.body.message, /“Short - Clip” can’t be used because it’s only 0:10 long/);
+  ok("a playlist with nothing playable is refused, and the reason is given");
 }
 
 /* ================= 9. history ================= */
@@ -795,6 +796,71 @@ console.log("Admin sign-in");
   const dev = fresh(settings, { DEV_ADMIN_EMAIL: "me@example.com" });
   assert.equal((await state(dev)).body.me.admin, true);
   ok("for local development, DEV_ADMIN_EMAIL stands in for signing in");
+}
+
+console.log("Admin: History, theme and queue order");
+{
+  const w = fresh();
+  const s0 = (await state(w)).body;
+  await w.call("POST", "/api/theme", { title: "Monday mood", description: "slow" }, A);
+  const ad = { ...B, cookie: "pr_admin=" + (await adminToken(w)).token };
+  // two more songs in History, and an older day with a theme
+  const ins = w.raw.prepare("insert into plays (day, video_id, title, author, artist, track, src, played_at) values (?,?,?,?,?,?,?,?)");
+  ins.run("2026-01-01", "v1", "Old Artist - Old Song", "a", "Old Artist", "Old Song", "d", 1);
+  ins.run("2026-01-01", "v2", "Old Artist - Other", "a", "Old Artist", "Other", "d", 2);
+  w.raw.prepare("insert into themes (day, title, description, palette, author, author_name, created_at, updated_at) values ('2026-01-01','Old theme','x','warm','someone','n',1,1)").run();
+
+  let h = (await w.call("GET", "/api/history", null, A)).body.days;
+  const old = h.find((d) => d.day === "2026-01-01");
+  assert.ok(old.songs.every((x) => Number.isInteger(x.id)));
+  assert.equal((await w.call("DELETE", "/api/history/song/" + old.songs[0].id, null, A)).status, 403);
+  assert.equal((await w.call("DELETE", "/api/history/day/2026-01-01", null, A)).status, 403);
+  assert.equal((await w.call("POST", "/api/history/theme", { day: "2026-01-01", title: "x" }, A)).status, 403);
+  assert.equal((await w.call("POST", "/api/queue/1/move", { dir: "up" }, A)).status, 403);
+  ok("ordinary listeners can't change History, other days' themes or the queue order");
+
+  assert.equal((await w.call("DELETE", "/api/history/song/" + old.songs[0].id, null, ad)).status, 200);
+  h = (await w.call("GET", "/api/history", null, A)).body.days;
+  assert.equal(h.find((d) => d.day === "2026-01-01").songs.length, 1);
+  assert.equal((await w.call("DELETE", "/api/history/song/99999", null, ad)).status, 404);
+  ok("an admin can remove a song from History");
+
+  let r = await w.call("POST", "/api/history/theme", { day: "2026-01-01", title: "Fixed title", description: "better" }, ad);
+  assert.equal(r.status, 200);
+  h = (await w.call("GET", "/api/history", null, A)).body.days;
+  assert.equal(h.find((d) => d.day === "2026-01-01").theme.title, "Fixed title");
+  assert.equal((await w.call("POST", "/api/history/theme", { day: "bad", title: "x" }, ad)).status, 400);
+  assert.equal((await w.call("POST", "/api/history/theme", { day: "2026-01-01", title: " " }, ad)).status, 400);
+  ok("an admin can edit the theme of a past day");
+
+  assert.equal((await w.call("DELETE", "/api/history/day/2026-01-01", null, ad)).status, 200);
+  h = (await w.call("GET", "/api/history", null, A)).body.days;
+  assert.ok(!h.find((d) => d.day === "2026-01-01"));
+  assert.equal((await w.call("DELETE", "/api/history/day/2026-01-01", null, ad)).status, 404);
+  assert.equal((await w.call("DELETE", "/api/history/day/not-a-day", null, ad)).status, 400);
+  ok("an admin can remove a whole day, its theme and its songs");
+
+  // queue order
+  for (const id of [CAT[3].id, CAT[4].id, CAT[5].id]) await w.call("POST", "/api/queue", { videoId: id }, A);
+  const titles = async () => (await state(w, ad)).body.queue.filter((q) => !q.auto).map((q) => q.title);
+  const before = await titles();
+  assert.equal(before.length, 3);
+  const q0 = (await state(w, ad)).body.queue.filter((q) => !q.auto);
+  assert.equal((await w.call("POST", "/api/queue/" + q0[2].id + "/move", { dir: "up" }, ad)).status, 200);
+  assert.deepEqual(await titles(), [before[0], before[2], before[1]]);
+  assert.equal((await w.call("POST", "/api/queue/" + q0[0].id + "/move", { dir: "down" }, ad)).status, 200);
+  const after = await titles();
+  assert.deepEqual(after, [before[2], before[0], before[1]]);
+  assert.equal((await w.call("POST", "/api/queue/" + q0[0].id + "/move", { dir: "sideways" }, ad)).status, 400);
+  assert.equal((await w.call("POST", "/api/queue/99999/move", { dir: "up" }, ad)).status, 404);
+  const first = (await state(w, ad)).body.queue.filter((q) => !q.auto)[0];
+  assert.equal((await w.call("POST", "/api/queue/" + first.id + "/move", { dir: "up" }, ad)).status, 200);
+  assert.deepEqual(await titles(), after);
+  ok("an admin can move queued songs up and down, and the next song to play follows the new order");
+  const cur = (await state(w, ad)).body.now;
+  clock += cur.duration * 1000 + 3100;
+  assert.equal((await state(w, ad)).body.now.title, after[0]);
+  ok("the song at the top of the reordered queue is the one that plays next");
 }
 
 /* ================= 11. the page's settings ================= */

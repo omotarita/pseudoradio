@@ -178,9 +178,15 @@ export function createYouTube({ db, env, S, fetchFn = fetch }) {
       } while (tok && ids.length < 300);
     } else if (p.vid) ids = [p.vid];
     const all_ = await videoDetails(ids);
-    return all_
-      .filter((v) => !problem(v))
-      .map((v) => ({ videoId: v.id, title: v.title, author: v.author, duration: v.duration }));
+    const items = [],
+      skipped = [];
+    for (const v of all_) {
+      const pr = problem(v);
+      if (pr) skipped.push({ title: v.title, id: v.id, reason: reasonText(pr) });
+      else items.push({ videoId: v.id, title: v.title, author: v.author, duration: v.duration });
+    }
+    items.skipped = skipped; // so the caller can say why nothing could be used
+    return items;
   }
 
   return { videoDetails, problem, reasonText, searchTrack, findForRadio, loadPlaylistItems, usage, keyCount: keys.length };

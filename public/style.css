@@ -558,6 +558,27 @@ textarea:focus-visible {
   font-size: 12px;
   color: var(--mu);
 }
+.list button.mv {
+  min-width: 36px;
+  padding: 8px 0;
+  font-size: 15px;
+}
+.list button.danger {
+  background: var(--er);
+  color: var(--on);
+}
+.hadmin {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.hadmin .btn {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  border-radius: 12px;
+}
 /* the radio's own upcoming picks: lighter, with a dotted outline */
 .list li.auto {
   background: transparent;

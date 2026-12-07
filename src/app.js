@@ -71,7 +71,11 @@ export function createApp(S = defaultSettings, deps = {}) {
     const p = parseYT(source);
     if (!p) throw new Error("The default playlist is not a YouTube link");
     const items = await yt.loadPlaylistItems(p);
-    if (!items.length) throw new Error("The default playlist has no playable videos");
+    if (!items.length)
+      throw new Error(
+        "The default playlist has no playable videos" +
+          (items.skipped && items.skipped[0] ? ` (${clip(items.skipped[0].title)}: ${items.skipped[0].reason})` : ""),
+      );
     await D.savePlaylist(db, source, items, now());
   }
 
@@ -127,7 +131,7 @@ export function createApp(S = defaultSettings, deps = {}) {
   /* ----------------------------- admin sign-in (emailed link) ----------------------------- */
   const page = (c, body, status = 200) =>
     c.html(
-      `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>pseudoradio admin</title><link rel="stylesheet" href="/style.css"></head><body><main class="sheet" style="margin:12vh auto;max-width:420px">${body}</main></body></html>`,
+      `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>pseudoradio admin</title><link rel="stylesheet" href="/style.css"></head><body><div class="sheet" style="margin:12vh auto;max-width:420px">${body}</div></body></html>`,
       status,
     );
   const secure = (c) => new URL(c.req.url).protocol === "https:";
@@ -430,21 +434,59 @@ export function createApp(S = defaultSettings, deps = {}) {
     const p = await D.getPlaylist(svc(c).db);
     return c.json({ source: p.source || c.env.DEFAULT_PLAYLIST_URL || "", count: p.items.length });
   });
+  /* only admins change the default playlist */
+  const adminOnly = (c, text = TEXT.adminOnly) => (c.get("admin") ? null : send(c, 403, "forbidden", text));
   app.post("/api/playlist", async (c) => {
+    const denied = adminOnly(c, TEXT.playlistAdmin);
+    if (denied) return denied;
     const { db, yt } = svc(c);
     const url = String((await c.req.json().catch(() => ({}))).url || "")
       .trim()
       .slice(0, 300);
     const p = parseYT(url);
     if (!p || (!p.vid && !p.list)) return send(c, 400, "playlistBad", TEXT.playlistBad);
-    if (!c.get("admin")) {
-      const hits = await D.rateHit(db, "playlist:" + c.get("owner"), 36e5, now());
-      if (hits > S.playlist.changesPerPersonPerHour) return send(c, 429, "rate", TEXT.playlistRate);
-    }
     const items = await yt.loadPlaylistItems(p);
-    if (!items.length) return send(c, 422, "playlistBad", TEXT.playlistBad);
+    if (!items.length) {
+      const why = items.skipped && items.skipped[0] ? " " + fill(TEXT.playlistWhy, { title: clip(items.skipped[0].title), reason: items.skipped[0].reason }) : "";
+      return send(c, 422, "playlistBad", TEXT.playlistBad + why);
+    }
     await D.savePlaylist(db, url, items, now(), true);
     return c.json({ ok: true, count: items.length });
+  });
+
+  /* ----------------------------- admin: History, theme of any day, queue order ----------------------------- */
+  app.delete("/api/history/song/:id", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    return (await D.historyRemoveSong(svc(c).db, Number(c.req.param("id")))) ? c.json({ ok: true }) : c.json({ error: "nf" }, 404);
+  });
+  app.delete("/api/history/day/:day", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    const day = c.req.param("day");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.json({ error: "bad" }, 400);
+    return (await D.historyRemoveDay(svc(c).db, day)) ? c.json({ ok: true }) : c.json({ error: "nf" }, 404);
+  });
+  app.post("/api/history/theme", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    const { db, gemini } = svc(c);
+    const b = await c.req.json().catch(() => ({}));
+    const day = String(b.day || "");
+    const title = String(b.title || "").trim().slice(0, S.theme.titleMaxLength);
+    const description = String(b.description || "").trim().slice(0, S.theme.descriptionMaxLength);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return c.json({ error: "bad" }, 400);
+    if (!title) return c.json({ error: "title" }, 400);
+    const palette = await gemini.pickPalette(title, description);
+    await D.setTheme(db, { day, owner: c.get("owner"), name: c.get("name"), title, desc: description, palette, nowMs: now(), cfg, admin: true });
+    return c.json({ ok: true });
+  });
+  app.post("/api/queue/:id/move", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    const dir = (await c.req.json().catch(() => ({}))).dir;
+    if (dir !== "up" && dir !== "down") return c.json({ error: "bad" }, 400);
+    return (await D.queueMove(svc(c).db, Number(c.req.param("id")), dir)) ? c.json({ ok: true }) : c.json({ error: "nf" }, 404);
   });
 
   app.notFound((c) => c.json({ error: "nf" }, 404));

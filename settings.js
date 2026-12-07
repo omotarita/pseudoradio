@@ -57,10 +57,6 @@ export default {
     searchesPerPersonPerHour: 15, // song + artist searches one device can make
   },
 
-  playlist: {
-    changesPerPersonPerHour: 3, // times one device can change the default playlist
-  },
-
   shoutouts: {
     maxPerPerson: 3, // active shoutouts per person
     maxLength: 140, // characters

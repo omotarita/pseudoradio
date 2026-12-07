@@ -383,12 +383,44 @@ export async function history(db, days) {
     const th = await one(db, "select title, description, palette from themes where day = ?", day);
     const songs = await all(
       db,
-      "select title, author, artist, track from plays where day = ? order by id limit 600",
+      "select id, title, author, artist, track from plays where day = ? order by id limit 600",
       day,
     );
     out.push({ day, theme: th || null, songs });
   }
   return out;
+}
+
+/** Admin: remove one song from History. */
+export async function historyRemoveSong(db, id) {
+  return changed(await run(db, "delete from plays where id = ?", id));
+}
+/** Admin: remove a whole day (its theme and its songs) from History. */
+export async function historyRemoveDay(db, day) {
+  const r = await db.batch([
+    db.prepare("delete from plays where day = ?").bind(day),
+    db.prepare("delete from themes where day = ?").bind(day),
+    db.prepare("delete from theme_claims where day = ?").bind(day),
+    db.prepare("delete from theme_declines where day = ?").bind(day),
+  ]);
+  return r.some(changed);
+}
+/** Admin: move a waiting song up or down among songs of the same kind (queued by people, or picked by the radio).
+    Swaps the two rows' ids, which is what sets the order, in one atomic step. */
+export async function queueMove(db, id, dir) {
+  const me = await one(db, "select id, kind from queue where id = ? and played = 0", id);
+  if (!me) return false;
+  const nb =
+    dir === "up"
+      ? await one(db, "select id from queue where played = 0 and kind = ? and id < ? order by id desc limit 1", me.kind, me.id)
+      : await one(db, "select id from queue where played = 0 and kind = ? and id > ? order by id limit 1", me.kind, me.id);
+  if (!nb) return true; // already at the end
+  await db.batch([
+    db.prepare("update queue set id = -1 where id = ?").bind(me.id),
+    db.prepare("update queue set id = ? where id = ?").bind(me.id, nb.id),
+    db.prepare("update queue set id = ? where id = -1").bind(nb.id),
+  ]);
+  return true;
 }
 
 /* ----------------------------- small helpers ----------------------------- */

@@ -362,7 +362,10 @@ function openUpNext() {
       s = (state ? state.shouts : []).filter((x) => x.canRemove);
     const item = (x) => {
       const { artist, song } = nameOf(x);
-      return `<li class="${x.auto ? "auto" : ""}"><span>${esc(song || x.title)}<small>${esc(artist)}${x.auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""}</li>`;
+      const mv = isAdmin()
+        ? `<button type="button" class="mv" data-mv="${x.id}:up" aria-label="Move ${esc(x.title)} up">↑</button><button type="button" class="mv" data-mv="${x.id}:down" aria-label="Move ${esc(x.title)} down">↓</button>`
+        : "";
+      return `<li class="${x.auto ? "auto" : ""}"><span>${esc(song || x.title)}<small>${esc(artist)}${x.auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${mv}${x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""}</li>`;
     };
     return `<h2 id="mt">Up next</h2><p class="sub">Queued tracks play first. Dotted ones are what the radio has lined up if nothing is queued.</p>
     ${q.length ? `<ul class="list">${q.map(item).join("")}</ul>` : '<p class="sub">Nothing lined up yet.</p>'}
@@ -372,6 +375,10 @@ function openUpNext() {
   openSheet(html(), (sh) => {
     const bind = () => {
       sh.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => api("/api/queue/" + b.dataset.q, { method: "DELETE" }).then(() => poll()).catch(() => poll())));
+      sh.querySelectorAll("[data-mv]").forEach((b) => {
+        const [id, dir] = b.dataset.mv.split(":");
+        b.onclick = () => api("/api/queue/" + id + "/move", { method: "POST", body: { dir } }).then(() => poll()).catch(() => poll());
+      });
       sh.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => api("/api/shout/" + b.dataset.s, { method: "DELETE" }).then(() => poll()).catch(() => poll())));
       sh.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeSheet));
     };
@@ -560,6 +567,7 @@ function applyState() {
   } else $("#tE").hidden = true;
   /* admin and allowance badges */
   $("#adm").hidden = !isAdmin();
+  $("#bP").hidden = !isAdmin(); /* only admins change the default playlist */
   const q = s.quota || { percent: 0, show: false },
     meter = $("#meter");
   meter.hidden = !q.show;
