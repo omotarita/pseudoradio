@@ -1,6 +1,6 @@
 # pseudoradio
 
-Radio for all, pseudonomously!
+Radio for all, pseudonymously!
 
 ## Set it up
 
