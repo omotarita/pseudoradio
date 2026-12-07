@@ -291,7 +291,7 @@ function openQueue() {
               await api("/api/queue", { method: "POST", body: { videoId: t.id } });
               Rs.innerHTML = "";
               Li.value = S.value = A.value = "";
-              say(M, "Queued. It will play in turn.", "ok");
+              say(M, "Queued", "ok");
               Li.focus();
               poll();
             } catch (e) {
