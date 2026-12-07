@@ -367,7 +367,7 @@ function openUpNext() {
         : "";
       return `<li class="${x.auto ? "auto" : ""}"><span>${esc(song || x.title)}<small>${esc(artist)}${x.auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${mv}${x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""}</li>`;
     };
-    return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio.</p>s
+    return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio.</p>
     ${q.length ? `<ul class="list">${q.map(item).join("")}</ul>` : '<p class="sub">Nothing lined up yet.</p>'}
     ${s.length ? `<h3>${isAdmin() ? "Shoutouts" : "Your shoutouts"}</h3><ul class="list">${s.map((x) => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button type="button" data-s="${x.id}" aria-label="Remove shoutout">Remove</button></li>`).join("")}</ul>` : ""}
     <div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`;
