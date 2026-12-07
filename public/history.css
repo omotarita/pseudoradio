@@ -1,0 +1,74 @@
+/* History sheet */
+.hlist {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.hrow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--tn);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.4s cubic-bezier(0.34, 1.6, 0.64, 1),
+    background 0.3s;
+}
+.hrow:hover {
+  transform: translateY(-2px);
+  background: var(--tn2);
+}
+.hdot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.hdot.none {
+  background: var(--tn2);
+}
+.hm {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.hd {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mu);
+}
+.hm b {
+  font-size: 16px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hc {
+  flex: none;
+  font-size: 13px;
+  color: var(--mu);
+}
+.hsm {
+  display: block;
+  font-size: 12px;
+  color: var(--mu);
+}
+.hback {
+  margin: 0 0 10px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}

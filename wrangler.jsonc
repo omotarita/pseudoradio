@@ -1,0 +1,34 @@
+// Cloudflare Worker settings. Secrets (API keys) are NOT here: see the README.
+{
+	"name": "pseudoradio",
+	"main": "src/worker.js",
+	"compatibility_date": "2025-09-01",
+  
+	// The page itself (public/) is served by Cloudflare. Only these paths run the Worker.
+	"assets": {
+	  "directory": "./public",
+	  "binding": "ASSETS",
+	  "run_worker_first": ["/api/*", "/config.js", "/healthz", "/admin", "/admin/*"]
+	},
+  
+	"d1_databases": [
+	  {
+		"binding": "DB",
+		"database_name": "pseudoradio",
+		"database_id": "1824c538-7ba2-49a7-8c25-4f53c04dc246"
+	  }
+	],
+  
+	// pseudoradio lives at radio.omotara.me (omotara.me is on Cloudflare, so the DNS record is created for you)
+	"routes": [{ "pattern": "radio.omotara.me", "custom_domain": true }],
+  
+	"vars": {
+	  "DAY_TIMEZONE": "Europe/London",
+	  "DEFAULT_PLAYLIST_URL": "https://youtu.be/EcS2Qe2xgCY", // only the starting playlist; change it on the page afterwards
+	  "GEMINI_MODEL": "gemini-3.1-flash-lite",
+	  // Admin sign-in: a link emailed through Resend (RESEND_API_KEY is a secret, see the README). The domain in MAIL_FROM must be verified in Resend.
+	  "SITE_URL": "https://radio.omotara.me",
+	  "MAIL_FROM": "pseudoradio <login@omotara.me>",
+	  "ADMIN_EMAILS": "omotarita@gmail.com,talk@omotara.me"
+	}
+  }

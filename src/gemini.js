@@ -1,0 +1,165 @@
+// Gemini (a free model). It only ever sees song names and the theme text, and every use has a plain fallback.
+export function createGemini({ env, fetchFn = fetch }) {
+  const model = env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+  const enabled = !!env.GEMINI_API_KEY;
+
+  async function json(prompt, schema, temperature = 0) {
+    const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature, responseMimeType: "application/json", responseSchema: schema },
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const j = await r.json();
+    const txt = (j.candidates?.[0]?.content?.parts || []).find((p) => p.text && !p.thought)?.text;
+    return JSON.parse(txt);
+  }
+
+  const PALETTES = {
+    mellow: "calm, soft, folk, acoustic, ambient, jazz, classical, chill, rainy day, focus",
+    warm: "soul, funk, R&B, reggae, blues, motown, sunset, cosy, nostalgic",
+    electric: "house, techno, dance, electronic, futuristic, late night, club",
+    bright: "pop, upbeat, summer, party, happy, feel-good, throwback hits",
+    bold: "rock, metal, punk, grunge, loud, gritty, high energy",
+    street: "hip-hop, rap, trap, urban, gold, swagger",
+  };
+
+  /** One of the six palettes for a theme: Gemini if it's available, otherwise a keyword match. */
+  async function pickPalette(title, desc) {
+    const keys = Object.keys(PALETTES);
+    if (enabled) {
+      try {
+        const prompt = `Choose the colour palette that best fits this music theme for a radio.\nPalettes:\n${keys.map((k) => `- ${k}: ${PALETTES[k]}`).join("\n")}\n\nTheme title: ${title}\nTheme description: ${desc || "(none)"}\n\nAnswer with JSON: {"palette":"<one key>"}`;
+        const j = await json(prompt, {
+          type: "OBJECT",
+          properties: { palette: { type: "STRING", enum: keys } },
+          required: ["palette"],
+        });
+        if (keys.includes(j.palette)) return j.palette;
+        throw new Error("unexpected reply");
+      } catch (e) {
+        console.warn("Gemini palette pick failed, using fallback:", e.message);
+      }
+    }
+    const text = (title + " " + desc).toLowerCase();
+    for (const k of keys) if (PALETTES[k].split(", ").some((w) => text.includes(w.toLowerCase()))) return k;
+    return keys[[...text].reduce((a, c) => a + c.charCodeAt(0), 0) % keys.length];
+  }
+
+  /** Orders candidate songs so they fit the theme and flow from what just played. Returns indexes, best first, or null. */
+  async function rank({ theme, recent, candidates, pick }) {
+    if (!enabled) return null;
+    try {
+      const prompt = `You are the music programmer for a shared radio station. Choose and order the next ${pick} songs.
+Rules: the songs must suit the day's theme and follow smoothly from what has just played (similar tempo and mood, changing gradually, never jarring). Do not put the same artist twice in a row. Prefer variety of artists.
+
+Theme: ${theme ? `${theme.title}. ${theme.description || ""}` : "none set today"}
+Just played (oldest first): ${recent.map((r) => `${r.artist} - ${r.track}`).join("; ") || "nothing yet"}
+
+Candidates:
+${candidates.map((c, i) => `${i}: ${c.artist} - ${c.track}`).join("\n")}
+
+Answer with JSON: {"order":[<candidate numbers, best first>]}`;
+      const j = await json(prompt, {
+        type: "OBJECT",
+        properties: { order: { type: "ARRAY", items: { type: "INTEGER" } } },
+        required: ["order"],
+      });
+      const seen = new Set();
+      return (j.order || []).filter((i) => Number.isInteger(i) && i >= 0 && i < candidates.length && !seen.has(i) && seen.add(i));
+    } catch (e) {
+      console.warn("Gemini ranking failed, using the score order:", e.message);
+      return null;
+    }
+  }
+
+  /** The radio's main source of "songs like these", imitating a circa-2018 Spotify song radio.
+      Returns [{artist, track}] best-first (ordered to flow from what has just played), or null. */
+  async function suggest({ theme, seeds, avoid, count }) {
+    if (!enabled) return null;
+    try {
+      const prompt = `You are a music recommendation engine that behaves like Spotify's "song radio" as it worked around 2018.
+Spotify's radio was seeded by the songs just played and worked like this:
+- Collaborative filtering: it chose songs that real listeners put in the same playlists and listening sessions as the seeds, so the picks feel like what a person with this taste would play next.
+- Audio similarity: close to the seeds in tempo, energy, danceability, acousticness and mood, drifting gradually rather than jumping.
+- The same genre cluster and roughly the same era as the seeds (within about ten years), with the most recent seeds counting most.
+- Popularity-leaning: about 70% well-known, well-loved songs and about 30% deeper cuts by related artists. No obscure novelty picks.
+- Variety: mostly different artists from the seeds and from each other. Use each artist at most once. At most two songs in total may be by a seed artist.
+- Ordered so each song follows smoothly from the one before it.
+The day's theme is a soft guide only; never let it override the similarity to the seeds.
+
+Seeds, most recent first (weight the first ones most):
+${seeds.map((r, i) => `${i + 1}. ${r.artist} - ${r.track}`).join("\n")}
+
+Day's theme: ${theme ? `${theme.title}. ${theme.description || ""}` : "none set today"}
+
+Do not suggest any of these, which played recently:
+${avoid.map((r) => `${r.artist} - ${r.track}`).join("; ") || "(nothing)"}
+
+Rules: original studio recordings only (no live versions, remixes, covers, karaoke or tribute versions). Only real, released songs you are sure exist, with the artist and song title spelled exactly as released.
+Give ${count} songs.
+Answer with JSON: {"songs":[{"artist":"...","track":"..."}]}`;
+      const j = await json(
+        prompt,
+        {
+          type: "OBJECT",
+          properties: {
+            songs: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: { artist: { type: "STRING" }, track: { type: "STRING" } },
+                required: ["artist", "track"],
+              },
+            },
+          },
+          required: ["songs"],
+        },
+        0.7,
+      );
+      const out = (j.songs || [])
+        .map((x) => ({ artist: String(x.artist || "").trim().slice(0, 80), track: String(x.track || "").trim().slice(0, 100) }))
+        .filter((x) => x.artist && x.track);
+      return out.length ? out : null;
+    } catch (e) {
+      console.warn("Gemini suggestions failed, using ListenBrainz:", e.message);
+      return null;
+    }
+  }
+
+  /** Estimated tempo, energy and two colours for a song (drives the picture; never affects what plays). Null if unavailable. */
+  async function feel(artist, track) {
+    if (!enabled) return null;
+    try {
+      const j = await json(
+        `For the song "${track}" by ${artist}, estimate: its tempo in beats per minute (a whole number, 50 to 200), its energy from 0 (very calm) to 1 (very intense), and two hex colours that capture its mood or album artwork. Both colours must be saturated and dark enough to read against a white background.\nAnswer with JSON: {"bpm":n,"energy":n,"c1":"#rrggbb","c2":"#rrggbb"}`,
+        {
+          type: "OBJECT",
+          properties: {
+            bpm: { type: "INTEGER" },
+            energy: { type: "NUMBER" },
+            c1: { type: "STRING" },
+            c2: { type: "STRING" },
+          },
+          required: ["bpm", "energy", "c1", "c2"],
+        },
+      );
+      const hex = /^#[0-9a-f]{6}$/i;
+      if (!hex.test(j.c1) || !hex.test(j.c2) || !Number.isFinite(j.bpm) || !Number.isFinite(j.energy)) return null;
+      return {
+        bpm: Math.min(200, Math.max(50, Math.round(j.bpm))),
+        energy: Math.min(1, Math.max(0, j.energy)),
+        c1: j.c1.toLowerCase(),
+        c2: j.c2.toLowerCase(),
+      };
+    } catch (e) {
+      console.warn("Gemini feel failed:", e.message);
+      return null;
+    }
+  }
+
+  return { enabled, pickPalette, rank, suggest, feel };
+}

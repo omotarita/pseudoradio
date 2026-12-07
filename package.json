@@ -1,0 +1,17 @@
+{
+  "name": "pseudoradio",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create pseudoradio",
+    "db:local": "wrangler d1 execute pseudoradio --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute pseudoradio --remote --file=schema.sql",
+    "test": "node test.js && node --no-warnings tests/app.test.mjs"
+  },
+  "dependencies": { "hono": "^4.6.0" },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}
