@@ -248,7 +248,7 @@ header {
   flex: none;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid var(--ink);
+  border: 0.5px solid var(--ink);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.06em;
