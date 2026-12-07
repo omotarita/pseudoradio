@@ -12,12 +12,20 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 export const hash = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 
-export const allowedEmails = (env) =>
+// ADMIN_EMAILS is a comma-separated list. Each entry is an address, optionally followed by =Name.
+const entries = (env) =>
   String(env.ADMIN_EMAILS || "")
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .filter(Boolean);
+    .split(",")
+    .map((e) => e.trim())
+    .filter(Boolean)
+    .map((e) => {
+      const i = e.indexOf("=");
+      return { email: (i < 0 ? e : e.slice(0, i)).trim().toLowerCase(), name: i < 0 ? "" : e.slice(i + 1).trim() };
+    });
+export const allowedEmails = (env) => entries(env).map((e) => e.email);
 export const isAllowed = (env, email) => !!email && allowedEmails(env).includes(String(email).toLowerCase());
+/** The display name set for an admin address, or "". */
+export const adminName = (env, email) => entries(env).find((e) => e.email === String(email || "").toLowerCase())?.name || "";
 
 /** The signed-in admin's email, or null. */
 export async function adminEmail(request, env, db, nowMs = Date.now()) {

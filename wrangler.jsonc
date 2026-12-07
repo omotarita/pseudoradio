@@ -29,6 +29,6 @@
 	  // Admin sign-in: a link emailed through Resend (RESEND_API_KEY is a secret, see the README). The domain in MAIL_FROM must be verified in Resend.
 	  "SITE_URL": "https://radio.omotara.me",
 	  "MAIL_FROM": "pseudoradio <login@omotara.me>",
-	  "ADMIN_EMAILS": "omotarita@gmail.com,talk@omotara.me"
+	  "ADMIN_EMAILS": "omotarita@gmail.com=Omotara,talk@omotara.me=ITA"
 	}
   }
