@@ -77,6 +77,7 @@ export default {
 
   page: {
     refreshSeconds: 15, // how often an open page checks for changes (it also refreshes instantly on updates)
+    themeSeconds: 8, // how long "Now playing" and today's theme each show in the top bar before swapping
     refreshSecondsHidden: 60, // ...while its tab is in the background
   },
 };

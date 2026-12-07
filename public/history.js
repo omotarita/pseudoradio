@@ -32,7 +32,7 @@
               )
               .join("")}</ul>`
           : '<p class="sub">Nothing here yet.</p>') +
-        `<div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`;
+        ``;
       wire(sh);
       sh.querySelectorAll(".hrow").forEach(
         (b) => (b.onclick = () => showDay(sh, +b.dataset.i)),
@@ -103,7 +103,7 @@
               })
               .join("")}</ul>`
           : '<p class="sub">No songs played.</p>') +
-        `<div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`;
+        ``;
       wire(sh);
       const back = sh.querySelector("#hB");
       back.onclick = () => showList(sh);
@@ -137,7 +137,7 @@
   
     async function openHistory() {
       openSheet(
-        `<h2 id="mt">History</h2><p class="sub">Loading…</p><div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`,
+        `<h2 id="mt">History</h2><p class="sub">Loading…</p>`,
         () => {},
       );
       const sh = modal && modal.sh;

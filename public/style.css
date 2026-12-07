@@ -66,48 +66,6 @@ body {
   gap: 10px;
 }
 
-/* today's theme, up top */
-.theme {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 34px;
-  padding: 0 8px;
-  justify-content: flex-end;
-}
-.theme[hidden] {
-  display: none;
-}
-.theme .tl {
-  flex: none;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mu);
-}
-.theme b {
-  flex: none;
-  max-width: 46%;
-  font-size: 17px;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.theme .td {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  color: var(--mu);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.theme .pending {
-  font-size: 14px;
-  color: var(--mu);
-}
 .pickbtn {
   flex: none;
   border: 1px solid var(--bd);
@@ -142,15 +100,29 @@ header {
   border: 1px solid var(--bd);
   background: #fff;
 }
-.np {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
+.slot {
+  display: grid; /* "Now playing" and today's theme sit in the same place and swap */
   flex: none;
   max-width: 48%;
   min-width: 0;
-  transition: opacity 0.3s;
 }
+.np {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  transition: opacity 0.5s, visibility 0.5s;
+}
+.np[hidden] {
+  display: none;
+}
+.np.off {
+  opacity: 0;
+  visibility: hidden;
+}
+
 .np.out {
   opacity: 0;
 }
@@ -387,8 +359,35 @@ textarea:focus-visible {
   -webkit-backdrop-filter: blur(6px);
   animation: fade 0.25s ease;
 }
-.sheet {
+.wrap {
+  position: relative;
   width: min(520px, 100%);
+}
+.x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tn);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.4s cubic-bezier(0.34, 1.6, 0.64, 1), background 0.3s;
+}
+.x:hover {
+  transform: scale(1.1);
+  background: var(--tn2);
+}
+.wrap .sheet h2 {
+  padding-right: 40px;
+}
+.sheet {
+  width: 100%;
   max-height: 86vh;
   overflow: auto;
   border-radius: 28px;
@@ -674,25 +673,16 @@ textarea:focus-visible {
     padding: 8px 12px 10px;
     gap: 6px;
   }
-  .theme {
-    min-height: 28px;
-    padding: 0 2px;
-    gap: 8px;
-  }
-  .theme b {
-    font-size: 15px;
-  }
-  .theme .tl {
-    display: none;
-  }
   header {
     padding: 8px 12px;
     gap: 6px 8px;
     border-radius: 20px;
   }
-  .np {
+  .slot {
     flex: 1 1 100%;
     max-width: 100%;
+  }
+  .np {
     gap: 8px;
   }
   .song,

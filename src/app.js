@@ -118,6 +118,7 @@ export function createApp(S = defaultSettings, deps = {}) {
           descLen: S.theme.descriptionMaxLength,
           refreshSeconds: S.page.refreshSeconds,
           refreshHiddenSeconds: S.page.refreshSecondsHidden,
+          themeSeconds: S.page.themeSeconds,
           pausePercent: S.youtube.userSearchesStopAtPercent,
         },
         text: { failed: TEXT.failed, queueFull: TEXT.queueFull },

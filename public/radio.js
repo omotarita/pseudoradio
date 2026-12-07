@@ -210,16 +210,17 @@ function openSheet(html, mount, opt = {}) {
   closeSheet();
   const ov = document.createElement("div");
   ov.className = "ov";
-  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mt">${html}</div>`;
+  ov.innerHTML = `<div class="wrap"><button class="x" type="button" data-close aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mt">${html}</div></div>`;
   document.body.append(ov);
-  const sh = ov.firstChild;
+  const sh = ov.querySelector(".sheet");
+  ov.querySelector(".x").onclick = closeSheet;
   modal = { ov, prev: document.activeElement, sh, rerender: null, kind: opt.kind || "", sticky: !!opt.sticky, onClose: null, done: false };
   ov.addEventListener("mousedown", (e) => {
     if (e.target === ov && !modal.sticky) closeSheet();
   });
   sh.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeSheet));
   mount(sh);
-  (sh.querySelector("input,textarea") || sh.querySelector("button")).focus();
+  (sh.querySelector("input,textarea") || sh.querySelector("button") || ov.querySelector(".x")).focus();
 }
 function closeSheet() {
   if (!modal) return;
@@ -262,7 +263,7 @@ function openQueue() {
   <div class="or">or</div>
   <div class="two"><label class="fld"><span>Song</span><input id="qS" autocomplete="off"></label><label class="fld"><span>Artist</span><input id="qA" autocomplete="off"></label></div>
   <div id="qR"></div><p class="msg" id="qM" role="status"></p>
-  <div class="row"><button class="btn ghost" type="button" data-close>Close</button><button class="btn" type="button" id="qF">Find track</button></div>`,
+  <div class="row"><button class="btn" type="button" id="qF">Find track</button></div>`,
     (sh) => {
       const Li = sh.querySelector("#qL"),
         S = sh.querySelector("#qS"),
@@ -323,7 +324,7 @@ function openShout() {
     `<h2 id="mt">Drop a shoutout</h2><p class="sub">It shows in the banner for the next ${duration(L.shoutHours)}, with your name: <b>${esc(myName())}</b></p>
   <label class="fld"><span>Your shoutout</span><textarea id="sT" maxlength="${L.shoutLen}"></textarea></label><p class="count" id="sC">0 / ${L.shoutLen}</p>
   <p class="msg" id="sM" role="status"></p>
-  <div class="row"><button class="btn ghost" type="button" data-close>Close</button><button class="btn" type="button" id="sB">Shoutout</button></div>`,
+  <div class="row"><button class="btn" type="button" id="sB">Shoutout</button></div>`,
     (sh) => {
       const T = sh.querySelector("#sT"),
         C = sh.querySelector("#sC"),
@@ -370,7 +371,7 @@ function openUpNext() {
     return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio</p>
     ${q.length ? `<ul class="list">${q.map(item).join("")}</ul>` : '<p class="sub">Nothing lined up yet.</p>'}
     ${s.length ? `<h3>${isAdmin() ? "Shoutouts" : "Your shoutouts"}</h3><ul class="list">${s.map((x) => `<li><span>${esc(x.text)}<small>${esc(x.name)}</small></span><button type="button" data-s="${x.id}" aria-label="Remove shoutout">Remove</button></li>`).join("")}</ul>` : ""}
-    <div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`;
+    `;
   };
   openSheet(html(), (sh) => {
     const bind = () => {
@@ -396,7 +397,7 @@ async function openPlaylist() {
     `<h2 id="mt">Default playlist</h2><p class="sub">Plays when the queue is empty</p>
   <label class="fld"><span>YouTube playlist or video link</span><input id="pU" type="url" placeholder="https://" autocomplete="off"></label>
   <p class="msg" id="pM" role="status"></p>
-  <div class="row"><button class="btn ghost" type="button" data-close>Close</button><button class="btn" type="button" id="pS">Save playlist</button></div>`,
+  <div class="row"><button class="btn" type="button" id="pS">Save playlist</button></div>`,
     (sh) => {
       const U = sh.querySelector("#pU"),
         M = sh.querySelector("#pM"),
@@ -429,7 +430,7 @@ function openName() {
   if (isAdmin()) {
     openSheet(
       `<h2 id="mt">Your name</h2><p class="sub">You’re signed in as an admin, so your name is <b>${esc(myName())}</b> on every device. It’s set in <code>ADMIN_EMAILS</code>.</p>
-  <div class="row"><button class="btn ghost" type="button" data-close>Close</button></div>`,
+  `,
       () => {},
     );
     return;
@@ -438,7 +439,7 @@ function openName() {
     `<h2 id="mt">Your name</h2><p class="sub">It only appears on your shoutouts. Leave it empty and you’ll be <b>${esc(anon)}</b>.</p>
   <label class="fld"><span>Display name</span><input id="nN" maxlength="30" autocomplete="off" value="${esc(store.get("pr.name") || "")}" placeholder="${esc(anon)}"></label>
   <p class="msg" id="nM" role="status"></p>
-  <div class="row">${isAdmin() ? "" : '<a class="sub" style="margin:0 auto 0 0" href="/admin">Admin sign-in</a>'}<button class="btn ghost" type="button" data-close>Close</button><button class="btn" type="button" id="nS">Save</button></div>`,
+  <div class="row">${isAdmin() ? "" : '<a class="sub" style="margin:0 auto 0 0" href="/admin">Admin sign-in</a>'}<button class="btn" type="button" id="nS">Save</button></div>`,
     (sh) => {
       sh.querySelector("#nS").onclick = () => {
         store.set("pr.name", sh.querySelector("#nN").value.trim());
@@ -454,18 +455,7 @@ function openName() {
 
 /* ---- the day's theme ---- */
 let dismissing = false;
-const pickBtn = document.createElement("button");
-pickBtn.type = "button";
-pickBtn.className = "pickbtn";
-pickBtn.hidden = true;
-pickBtn.textContent = "Pick today’s theme";
-$("#theme").insertBefore(pickBtn, $("#tE"));
-const takeBtn = document.createElement("button"); // admins can take the pick from whoever has it
-takeBtn.type = "button";
-takeBtn.className = "pickbtn";
-takeBtn.hidden = true;
-takeBtn.textContent = "Take over";
-$("#theme").insertBefore(takeBtn, $("#tE"));
+const pickBtn = $("#tPick");
 async function takeTheme(b) {
   b.disabled = true;
   try {
@@ -480,7 +470,6 @@ async function takeTheme(b) {
   b.disabled = false;
 }
 pickBtn.onclick = () => takeTheme(pickBtn);
-takeBtn.onclick = () => takeTheme(takeBtn);
 function openTheme(mode) {
   const t = state && state.theme,
     edit = mode === "edit";
@@ -489,7 +478,7 @@ function openTheme(mode) {
   <label class="fld"><span>Title</span><input id="tt" maxlength="${L.titleLen}" autocomplete="off" value="${esc(edit && t ? t.title : "")}"></label><p class="count" id="c1">0 / ${L.titleLen}</p>
   <label class="fld"><span>Description</span><textarea id="td" maxlength="${L.descLen}">${esc(edit && t ? t.description : "")}</textarea></label><p class="count" id="c2">0 / ${L.descLen}</p>
   <p class="msg" id="tm" role="status"></p>
-  <div class="row"><button class="btn ghost" type="button" id="tn">${edit ? "Close" : "Not now"}</button><button class="btn" type="button" id="ts">${edit ? "Save changes" : "Set theme"}</button></div>`,
+  <div class="row"><button class="btn" type="button" id="ts">${edit ? "Save changes" : "Set theme"}</button></div>`,
     (sh) => {
       const Ti = sh.querySelector("#tt"),
         De = sh.querySelector("#td"),
@@ -503,7 +492,6 @@ function openTheme(mode) {
       };
       cnt();
       Ti.oninput = De.oninput = cnt;
-      sh.querySelector("#tn").onclick = closeSheet;
       S.onclick = async () => {
         if (!Ti.value.trim()) {
           say(M, ERR.title, "err");
@@ -547,6 +535,19 @@ function openTheme(mode) {
 }
 
 /* ======================= PAGE UPDATES ======================= */
+let themeOn = false;
+function paintSlot() {
+  if (!(state && state.theme)) themeOn = false;
+  $("#np").classList.toggle("off", themeOn);
+  $("#thm").classList.toggle("off", !themeOn);
+}
+setInterval(() => {
+  if (state && state.theme && !document.hidden) {
+    themeOn = !themeOn;
+    paintSlot();
+  }
+}, L.themeSeconds * 1000);
+
 let songKey = "",
   shoutKey = "",
   feelKey = "",
@@ -554,25 +555,19 @@ let songKey = "",
   endT;
 function applyState() {
   const s = state;
-  /* theme bar */
-  const th = $("#theme"),
-    has = !!s.theme,
+  /* today's theme: shares the top bar's first slot with "Now playing" */
+  const has = !!s.theme,
     pend = !has && s.choosing,
     canPick = !has && !s.choosing && !s.claim;
-  th.hidden = !has && !pend && !canPick;
-  $("#tT").hidden = !has;
-  $("#tD").hidden = !has;
-  th.querySelector(".tl").hidden = !has;
-  $("#tP").hidden = !(pend || canPick);
-  $("#tP").textContent = pend ? "Someone is picking today’s theme." : "Nobody has picked today’s theme yet.";
-  pickBtn.hidden = !canPick;
-  takeBtn.hidden = !(pend && isAdmin());
+  pickBtn.hidden = !(canPick || (pend && isAdmin())); /* an admin needn't wait for whoever is choosing */
+  pickBtn.textContent = pend ? "Take over" : "Pick theme";
+  $("#thm").hidden = !has;
   if (has) {
     $("#tT").textContent = s.theme.title;
-    $("#tD").textContent = s.theme.description;
-    $("#tD").title = s.theme.description;
+    $("#tD").textContent = s.theme.description ? " · " + s.theme.description : "";
     $("#tE").hidden = !s.theme.mine;
   } else $("#tE").hidden = true;
+  paintSlot();
   /* admin and allowance badges */
   $("#adm").hidden = !isAdmin();
   $("#bP").hidden = !isAdmin(); /* only admins change the default playlist */
