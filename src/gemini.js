@@ -78,17 +78,27 @@ Answer with JSON: {"order":[<candidate numbers, best first>]}`;
 
   /** The radio's main source of "songs like these", imitating a circa-2018 Spotify song radio.
       Returns [{artist, track}] best-first (ordered to flow from what has just played), or null. */
-  async function suggest({ theme, seeds, avoid, count }) {
+  async function suggest({ theme, seeds, avoid, count, mix = null }) {
     if (!enabled) return null;
     try {
-      const prompt = `You are a music recommendation engine that behaves like Spotify's "song radio" as it worked around 2018.
-Spotify's radio was seeded by the songs just played and worked like this:
-- Collaborative filtering: it chose songs that real listeners put in the same playlists and listening sessions as the seeds, so the picks feel like what a person with this taste would play next.
-- Audio similarity: close to the seeds in tempo, energy, danceability, acousticness and mood, drifting gradually rather than jumping.
-- The same genre cluster and roughly the same era as the seeds (within about ten years), with the most recent seeds counting most.
-- Popularity-leaning: about 70% well-known, well-loved songs and about 30% deeper cuts by related artists. No obscure novelty picks.
-- Variety: mostly different artists from the seeds and from each other. Use each artist at most once. At most two songs in total may be by a seed artist.
+      // how many songs of each fame level to ask for
+      const w = { huge: 0, known: 1, niche: 0, ...(mix || {}) },
+        tot = Math.max(1e-9, w.huge + w.known + w.niche),
+        nHuge = Math.round((count * w.huge) / tot),
+        nNiche = Math.round((count * w.niche) / tot),
+        nKnown = Math.max(0, count - nHuge - nNiche);
+      const prompt = `You are a music recommendation engine with the taste of a well-connected music obsessive, built on how Spotify's "song radio" worked around 2018.
+Seeds are the songs just played. Choose what a listener with this exact taste would want next:
+- Collaborative filtering: songs that real listeners put in the same playlists and listening sessions as the seeds.
+- Similarity of FEEL, not of genre label: texture, production, mood, tempo, energy, voice, and the scene or community the artists come from. Don't stay inside one genre or era if the feeling carries across. The link between songs is how they sound and who listens to them.
+- Drift gradually; the most recent seeds count most.
+- Variety: use each artist at most once. At most two songs in total may be by a seed artist.
 - Ordered so each song follows smoothly from the one before it.
+- REACH: the radio must be a balanced mix of fame levels, whatever the fame of the seeds. Of the ${count} songs, give about ${nNiche} "niche", ${nKnown} "known" and ${nHuge} "huge", and tag each song with its level in "reach":
+  * niche: an artist with roughly 10,000 to 150,000 monthly listeners, such as a small or emerging artist, or a well-loved name in a small scene. Prefer a good album track or a lesser single as well as the artist's best-known songs.
+  * known: an artist with a few hundred thousand to a few million monthly listeners, popular in their scene but not a household name.
+  * huge: a household name with tens of millions of monthly listeners (think Ariana Grande, Dua Lipa), a song that still fits the feeling.
+  Spread the three levels through the list rather than grouping them. Don't guess an artist is niche unless you are sure that song exists.
 The day's theme is a soft guide only; never let it override the similarity to the seeds.
 
 Seeds, most recent first (weight the first ones most):
@@ -101,7 +111,7 @@ ${avoid.map((r) => `${r.artist} - ${r.track}`).join("; ") || "(nothing)"}
 
 Rules: original studio recordings only (no live versions, remixes, covers, karaoke or tribute versions). Only real, released songs you are sure exist, with the artist and song title spelled exactly as released.
 Give ${count} songs.
-Answer with JSON: {"songs":[{"artist":"...","track":"..."}]}`;
+Answer with JSON: {"songs":[{"artist":"...","track":"...","reach":"niche|known|huge"}]}`;
       const j = await json(
         prompt,
         {
@@ -111,8 +121,8 @@ Answer with JSON: {"songs":[{"artist":"...","track":"..."}]}`;
               type: "ARRAY",
               items: {
                 type: "OBJECT",
-                properties: { artist: { type: "STRING" }, track: { type: "STRING" } },
-                required: ["artist", "track"],
+                properties: { artist: { type: "STRING" }, track: { type: "STRING" }, reach: { type: "STRING", enum: ["niche", "known", "huge"] } },
+                required: ["artist", "track", "reach"],
               },
             },
           },
@@ -121,7 +131,11 @@ Answer with JSON: {"songs":[{"artist":"...","track":"..."}]}`;
         0.7,
       );
       const out = (j.songs || [])
-        .map((x) => ({ artist: String(x.artist || "").trim().slice(0, 80), track: String(x.track || "").trim().slice(0, 100) }))
+        .map((x) => ({
+          artist: String(x.artist || "").trim().slice(0, 80),
+          track: String(x.track || "").trim().slice(0, 100),
+          tier: ["niche", "known", "huge"].includes(x.reach) ? x.reach : "known",
+        }))
         .filter((x) => x.artist && x.track);
       return out.length ? out : null;
     } catch (e) {

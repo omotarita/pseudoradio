@@ -383,7 +383,7 @@ export async function history(db, days) {
     const th = await one(db, "select title, description, palette from themes where day = ?", day);
     const songs = await all(
       db,
-      "select id, title, author, artist, track from plays where day = ? order by id limit 600",
+      "select id, title, author, artist, track, src from plays where day = ? order by id limit 600",
       day,
     );
     out.push({ day, theme: th || null, songs });

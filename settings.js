@@ -30,12 +30,13 @@ export default {
     enabled: true,
     bufferSize: 3, // radio picks kept lined up (and found on YouTube) ahead of time
     seedSongs: 5, // how many recent songs to look for similar ones to
-    geminiSuggest: 30, // songs Gemini is asked for each time (it behaves like a 2018 Spotify song radio)
+    geminiSuggest: 30, // songs Gemini is asked for each time (like a 2018 Spotify song radio, but with the reach mix below)
     minCandidates: 10, // if Gemini gives fewer than this, ListenBrainz fills in
     listenBrainz: true, // the free backup source
     lbSeeds: 2, // recent songs the backup looks up
-    lbSimilarArtists: 5, // similar artists taken per lookup
-    lbTracksPerArtist: 3, // most-listened songs taken from each
+    lbSimilarPool: 30, // the backup looks this far down the similar-artists list...
+    lbSimilarArtists: 8, // ...and takes this many from it, spread from near to far
+    lbTracksPerArtist: 3, // most-listened songs taken from each (niche artists give deeper cuts, not their biggest song)
     rankCandidates: 40, // backup picks sent to Gemini for ordering (if it is available)
     rankPick: 6, // songs Gemini returns, in order
     maxPlaysPer48h: 2, // a song plays at most this many times in repeatWindowHours
@@ -44,6 +45,16 @@ export default {
     artistRunLimit: 2, // the same artist at most this many times in a row...
     artistDominantOf: 5, // ...unless this many of the last five songs were already by them
     artistDominantCount: 3,
+    // How famous the radio's picks should be. Each pick is drawn from these shares (they needn't add up to 1).
+    //   huge  = household names (tens of millions of monthly listeners, e.g. Ariana Grande)
+    //   known = well known in their scene (a few hundred thousand to a few million listeners)
+    //   niche = small artists (roughly 10,000 to 150,000 listeners)
+    reach: {
+      huge: 0.25,
+      known: 0.35,
+      niche: 0.4,
+      nicheMaxViews: 3000000, // a niche pick whose YouTube video has more views than this is moved to "known" and not used in a niche slot
+    },
     cacheDays: 7, // ListenBrainz answers and YouTube matches are remembered this long
     lockSeconds: 60, // only one refill runs at a time
   },

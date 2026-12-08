@@ -78,7 +78,7 @@ export function createYouTube({ db, env, S, fetchFn = fetch }) {
     for (let i = 0; i < ids.length; i += 50) {
       const j = await call(
         "/videos",
-        { part: "snippet,contentDetails,status", id: ids.slice(i, i + 50).join(","), maxResults: 50 },
+        { part: "snippet,contentDetails,status,statistics", id: ids.slice(i, i + 50).join(","), maxResults: 50 },
         1,
       );
       for (const v of j.items || []) {
@@ -88,6 +88,7 @@ export function createYouTube({ db, env, S, fetchFn = fetch }) {
           title: v.snippet.title,
           author: v.snippet.channelTitle,
           duration: iso(v.contentDetails.duration),
+          views: v.statistics && v.statistics.viewCount != null ? Number(v.statistics.viewCount) : null,
           privacy: v.status.privacyStatus,
           embeddable: v.status.embeddable !== false,
           live: !!v.snippet.liveBroadcastContent && v.snippet.liveBroadcastContent !== "none",

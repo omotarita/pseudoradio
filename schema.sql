@@ -156,3 +156,9 @@ create table if not exists admin_sessions (
   email text not null,
   expires integer not null
 );
+
+-- How many YouTube views each matched video has (used to keep "niche" picks from being huge songs).
+create table if not exists track_views (
+  video_id text primary key,
+  views integer not null
+);

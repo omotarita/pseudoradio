@@ -16,3 +16,5 @@ Unverified
 - Tempo, energy and colours are Gemini estimates; the bounce is a simulated pattern counted from the server clock, not real audio analysis.
 
 Kept from the owner's own edits: theme label and layout, `shoutouts.hoursVisible: 1`, `secondsEach: 14`, `history.daysShown: 5`, the `duration()` helper, the empty-shoutout message, favicon, `.gitignore`.
+
+- Radio reach: `engine.reach` in `settings.js` sets the mix of huge / known / niche picks. Gemini tags each suggestion; each slot draws a level and takes the best-ordered song of that level. A niche pick with more than `nicheMaxViews` YouTube views is moved to "known". The ListenBrainz backup derives levels from listen counts relative to the other similar artists (untested against the live API).

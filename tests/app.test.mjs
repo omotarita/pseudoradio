@@ -98,6 +98,7 @@ globalThis.fetch = async (u, o) => {
               snippet: { title: v.title, channelTitle: v.author, liveBroadcastContent: "none" },
               contentDetails: { duration: "PT" + v.d + "S" },
               status: { embeddable: v.embed !== false, privacyStatus: "public", uploadStatus: "processed" },
+              ...(v.views != null ? { statistics: { viewCount: String(v.views) } } : {}),
             };
           }),
       });
@@ -116,7 +117,7 @@ globalThis.fetch = async (u, o) => {
   if (url.hostname === "api.listenbrainz.org") {
     lbCalls.top++;
     const who = decodeURIComponent(p.split("/").pop()).replace("mbid-", "");
-    return json(CAT.filter((v) => v.artist.toLowerCase() === who).map((v) => ({ recording_name: v.track, artist_name: v.artist })));
+    return json(CAT.filter((v) => v.artist.toLowerCase() === who).map((v) => ({ recording_name: v.track, artist_name: v.artist, ...(v.listens ? { total_listen_count: v.listens } : {}) })));
   }
   if (url.hostname === "generativelanguage.googleapis.com") {
     if (geminiDown) return json({ error: { message: "down" } }, 500);
@@ -128,7 +129,7 @@ globalThis.fetch = async (u, o) => {
       : props.bpm
         ? { bpm: 124, energy: 0.7, c1: "#FF5C96", c2: "#ffaa46" }
         : props.songs
-          ? { songs: (geminiSongs || []).map(([artist, track]) => ({ artist, track })) }
+          ? { songs: (geminiSongs || []).map(([artist, track, reach]) => ({ artist, track, ...(reach ? { reach } : {}) })) }
           : { order: geminiOrder || [] };
     return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(text) }] } }] });
   }
@@ -295,11 +296,12 @@ console.log("The similar-songs engine");
   ok("it lines up three songs, in the order Gemini suggested them");
   assert.equal(lbTotal(), 0);
   ok("with enough Gemini suggestions, ListenBrainz isn't called at all");
-  assert.match(lastGeminiPrompt, /Spotify's "song radio" as it worked around 2018/);
+  assert.match(lastGeminiPrompt, /Spotify's "song radio" worked around 2018/);
   assert.match(lastGeminiPrompt, /1\. Artist A - Song 1/);
   assert.match(lastGeminiPrompt, /collaborative filtering/i);
-  assert.match(lastGeminiPrompt, /70% well-known/);
-  ok("the prompt asks Gemini to behave like a 2018 Spotify song radio, seeded by what just played");
+  assert.match(lastGeminiPrompt, /about 12 "niche", 10 "known" and 8 "huge"/);
+  assert.doesNotMatch(lastGeminiPrompt, /70% well-known/);
+  ok("the prompt asks Gemini for a mix of fame levels, seeded by what just played");
 
   let s = (await state(w)).body;
   assert.equal(s.queue.filter((q) => q.auto).length, 3);
@@ -361,6 +363,60 @@ console.log("The similar-songs engine");
   assert.equal(w3.raw.prepare("select count(*) n from queue where kind='auto'").get().n, 0);
   assert.equal((await state(w3)).status, 200);
   ok("if no source knows the song, nothing is added and the page carries on");
+}
+
+console.log("Reach mix");
+{
+  const NIC = ["Nico One", "Nico Two", "Nico Three"].map((a) => addCat(a, "Deep Cut")),
+    HUGE = ["Hugo One", "Hugo Two", "Hugo Three"].map((a) => addCat(a, "Big Hit"));
+  const pairs = (list) => list.map((v) => [v.artist, v.track]);
+  const list = [
+    [...pairs([HUGE[0]]), "huge"],
+    [...pairs([NIC[0]]), "niche"],
+    [...pairs([HUGE[1]]), "huge"],
+    [...pairs([NIC[1]]), "niche"],
+    [...pairs([NIC[2]]), "niche"],
+    [...pairs([HUGE[2]]), "huge"],
+  ].map(([[a, t], r]) => [a, t, r]);
+  const run_ = async (reach, S = settings) => {
+    const S2 = { ...S, engine: { ...S.engine, reach } };
+    const w = fresh(S2);
+    const s0 = (await state(w)).body;
+    await w.bgDone();
+    reset(w);
+    seedPlay(w, s0.day, "Artist A", "Song 1");
+    await state(w);
+    await w.bgDone();
+    return w.raw.prepare("select artist from queue where kind='auto' order by id").all().map((x) => x.artist);
+  };
+  const keep = geminiSongs;
+  geminiSongs = list;
+  assert.deepEqual(await run_({ huge: 0, known: 0, niche: 1, nicheMaxViews: 1e6 }), ["Nico One", "Nico Two", "Nico Three"]);
+  ok("a mix of all niche fills the radio with the niche songs, even when Gemini listed the huge ones first");
+  assert.deepEqual(await run_({ huge: 1, known: 0, niche: 0 }), ["Hugo One", "Hugo Two", "Hugo Three"]);
+  ok("a mix of all huge plays the household names");
+  VIDS[NIC[0].id].views = 5e6;
+  assert.deepEqual((await run_({ huge: 0, known: 0, niche: 1, nicheMaxViews: 1e6 })).slice(0, 2), ["Nico Two", "Nico Three"]);
+  delete VIDS[NIC[0].id].views;
+  ok("a 'niche' song with millions of YouTube views isn't used in a niche slot");
+
+  // the ListenBrainz backup works out fame from listen counts, relative to the other similar artists
+  const L = ["Artist B", "Artist C", "Artist D", "Artist E"].map((a) => CAT.find((v) => v.artist === a));
+  [900, 500, 100, 50].forEach((n, i) => (L[i].listens = n));
+  geminiDown = true;
+  const S3 = { ...settings, engine: { ...settings.engine, reach: { huge: 0, known: 0, niche: 1 } } };
+  const w3 = fresh(S3);
+  const s3 = (await state(w3)).body;
+  await w3.bgDone();
+  reset(w3);
+  seedPlay(w3, s3.day, "Artist A", "Song 1");
+  await state(w3);
+  await w3.bgDone();
+  assert.equal(w3.raw.prepare("select artist from queue where kind='auto' order by id").get().artist, "Artist E");
+  geminiDown = false;
+  L.forEach((v) => delete v.listens);
+  ok("the ListenBrainz backup treats the least-listened similar artist as niche");
+  geminiSongs = keep;
 }
 
 console.log("Repeat and artist rules");
@@ -662,6 +718,7 @@ console.log("History");
   assert.equal(h.at(-1).theme.title, "Monday mood");
   assert.ok(h.at(-1).songs.length >= 2);
   assert.ok(h.at(-1).songs[0].artist);
+  assert.ok(h.at(-1).songs.every((x) => typeof x.src === "string")); // so the page can mark the radio's own picks
   assert.ok(!JSON.stringify(h).match(/device|owner|author_name/));
   ok("History lists each day's theme and the songs that played, with no names of who picked anything");
 }

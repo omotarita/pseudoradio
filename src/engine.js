@@ -63,16 +63,34 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
         `https://labs.api.listenbrainz.org/similar-artists/json?artist_mbids=${mbid}&algorithm=${LB_ALGORITHM}`,
       ),
     );
-    const out = [];
-    const arts = (sim || [])
+    const pool = (sim || [])
       .map((a) => ({ name: a.name || a.artist_name, mbid: a.artist_mbid || a.mbid, score: +a.score || +a.match || 0 }))
       .filter((a) => a.name && a.mbid && a.mbid !== mbid)
-      .slice(0, E.lbSimilarArtists);
+      .slice(0, E.lbSimilarPool);
+    // take some from near and some from far down the list, not just the closest few
+    const n = Math.min(E.lbSimilarArtists, pool.length);
+    const arts = Array.from({ length: n }, (_, i) => pool[Math.floor((i * pool.length) / n)]);
     const top = Math.max(1, ...arts.map((a) => a.score));
+    const found = [];
     for (const a of arts) {
       const recs = (await cached("lbtop|" + a.mbid, `https://api.listenbrainz.org/1/popularity/top-recordings-for-artist/${a.mbid}`)) || [];
-      for (const r of (Array.isArray(recs) ? recs : []).slice(0, E.lbTracksPerArtist))
-        if (r.recording_name) out.push({ artist: r.artist_name || a.name, track: r.recording_name, match: 0.3 + 0.5 * (a.score / top) });
+      const list = (Array.isArray(recs) ? recs : []).filter((r) => r.recording_name);
+      found.push({ a, list, pop: Math.max(0, ...list.slice(0, 1).map((r) => +r.total_listen_count || 0)) });
+    }
+    // fame tiers, relative to the others found: the most-listened third are "huge", the least-listened third "niche"
+    // (without listen counts everyone is just "known")
+    const counted = found.filter((f) => f.pop > 0).sort((x, y) => y.pop - x.pop);
+    const tierOf = (f) => {
+      const i = counted.indexOf(f);
+      if (i < 0 || counted.length < 3) return "known";
+      return i < counted.length / 3 ? "huge" : i >= (2 * counted.length) / 3 ? "niche" : "known";
+    };
+    const out = [];
+    for (const f of found) {
+      const tier = tierOf(f);
+      const picks = tier === "niche" && f.list.length > 1 ? f.list.slice(1) : f.list; // a niche artist's deeper cuts, not their biggest song
+      for (const r of picks.slice(0, E.lbTracksPerArtist))
+        out.push({ artist: r.artist_name || f.a.name, track: r.recording_name, match: 0.3 + 0.5 * (f.a.score / top), tier });
     }
     return out;
   }
@@ -92,8 +110,18 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
       key = nk.artist + "|" + nk.track;
     const hit = await one(db, "select * from track_cache where key = ?", key);
     if (hit && Date.now() - hit.fetched_at < E.cacheDays * 864e5)
-      return hit.ok ? { id: hit.video_id, title: hit.title, author: hit.author, duration: hit.duration } : null;
+      return hit.ok
+        ? {
+            id: hit.video_id,
+            title: hit.title,
+            author: hit.author,
+            duration: hit.duration,
+            views: (await one(db, "select views from track_views where video_id = ?", hit.video_id))?.views ?? null,
+          }
+        : null;
     const v = await yt.findForRadio(c.artist, c.track, nk);
+    if (v && v.views != null)
+      await run(db, "insert or replace into track_views (video_id, views) values (?, ?)", v.id, v.views);
     await run(
       db,
       `insert into track_cache (key, ok, video_id, title, author, duration, fetched_at) values (?, ?, ?, ?, ?, ?, ?)
@@ -143,17 +171,18 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
             seeds: seeds.slice(0, E.seedSongs),
             avoid: recent.slice(-E.recentSongsBlocked),
             count: E.geminiSuggest,
+            mix: E.reach,
           })
         : null;
       if (sug) {
-        add(sug, (t, i, n) => ({ score: 1 - (0.5 * i) / n, g: true }));
+        add(sug, (t, i, n) => ({ score: 1 - (0.5 * i) / n, g: true, tier: t.tier }));
         viaGemini = sug.length;
       }
       if (cand.size < E.minCandidates && E.listenBrainz)
         for (const s of seeds.slice(0, E.lbSeeds))
           try {
             const l = await viaListenBrainz(s.artist);
-            add(l, (t) => ({ score: t.match * 0.8, g: false }));
+            add(l, (t) => ({ score: t.match * 0.8, g: false, tier: t.tier }));
             viaLB += l.length;
           } catch (e) {
             console.warn("ListenBrainz:", e.message);
@@ -194,11 +223,26 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
       // 4. find just the next few on YouTube
       const ctx = [...recent.map((r) => norm(r.artist)), ...planned.map((p) => norm(p.artist))];
       const have = new Set(planned.map((p) => p.video_id));
+      const R = E.reach || {},
+        wt = { huge: R.huge ?? 0, known: R.known ?? 1, niche: R.niche ?? 0 };
+      const drawTier = () => {
+        const tot = wt.huge + wt.known + wt.niche;
+        if (tot <= 0) return null;
+        let x = Math.random() * tot;
+        for (const t of ["niche", "known", "huge"]) if ((x -= wt[t]) < 0) return t;
+        return "known";
+      };
+      const pool = [...ordered];
       let added = 0,
         tries = 0;
-      for (const c of ordered) {
-        if (added >= need || tries >= need + 4) break;
-        if (!artistAllowed(ctx, c.artist)) continue;
+      while (pool.length && added < need && tries < need + 4) {
+        // each slot gets a fame level drawn from the mix; the best-ordered song of that level fills it (any level if none is left)
+        const tier = drawTier();
+        const ok_ = (c) => artistAllowed(ctx, c.artist);
+        let i = tier ? pool.findIndex((c) => (c.tier || "known") === tier && ok_(c)) : -1;
+        if (i < 0) i = pool.findIndex(ok_);
+        if (i < 0) break;
+        const [c] = pool.splice(i, 1);
         tries++;
         let v;
         try {
@@ -208,6 +252,11 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
           break; // out of YouTube allowance, or YouTube is down: try again later
         }
         if (!v || have.has(v.id)) continue;
+        if ((c.tier || "known") === "niche" && R.nicheMaxViews && v.views != null && v.views > R.nicheMaxViews) {
+          c.tier = "known"; // too well known to count as niche: keep it for a "known" slot
+          pool.push(c);
+          continue;
+        }
         await run(
           db,
           `insert into queue (kind, video_id, title, author, artist, track, duration, owner, created_at)

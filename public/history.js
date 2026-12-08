@@ -99,7 +99,7 @@
           ? `<ul class="list">${d.songs
               .map((s) => {
                 const { artist, song } = nameOf(s);
-                return `<li><span>${esc(song || "YouTube video")}${artist ? `<small class="hsm">${esc(artist)}</small>` : ""}</span>${admin ? `<button type="button" data-h="${s.id}" aria-label="Remove ${esc(song || "song")} from History">Remove</button>` : ""}</li>`;
+                return `<li><span>${esc(song || "YouTube video")}${artist || s.src === "a" ? `<small class="hsm">${esc(artist)}${s.src === "a" ? (artist ? " · " : "") + "radio pick" : ""}</small>` : ""}</span>${admin ? `<button type="button" data-h="${s.id}" aria-label="Remove ${esc(song || "song")} from History">Remove</button>` : ""}</li>`;
               })
               .join("")}</ul>`
           : '<p class="sub">No songs played.</p>') +
