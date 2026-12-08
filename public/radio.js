@@ -52,7 +52,7 @@ const FALLBACK = {
 
 /* ======================= WHO YOU ARE =======================
    Nobody signs in. Your browser keeps a random id, and an optional display name that only appears on your shoutouts.
-   Without a name you're given a random one, such as "Anonymous Damask". Admins sign in through Cloudflare Access at /admin. */
+   Without a name you're given a random one, such as "pseudo alfa". Admins sign in by emailed link at /admin. */
 const store = {
   get: (k) => {
     try {
@@ -73,8 +73,8 @@ if (!/^[\w-]{16,64}$/.test(device || "")) {
   store.set("pr.device", device);
 }
 let anon = store.get("pr.anon");
-if (!anon) {
-  anon = "Anonymous " + R.names[Math.floor(Math.random() * R.names.length)];
+if (!anon || !anon.startsWith("pseudo ")) { /* also replaces an old "Anonymous ..." name */
+  anon = "pseudo " + R.names[Math.floor(Math.random() * R.names.length)];
   store.set("pr.anon", anon);
 }
 const myName = () => (state && state.me && state.me.admin && state.me.name) || (store.get("pr.name") || "").trim() || anon; /* an admin's name is set on the server */

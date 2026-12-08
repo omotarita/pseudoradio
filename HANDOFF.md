@@ -5,7 +5,7 @@ State: the Worker, D1 schema, engine, front end and tests are written. `npm test
 Decisions
 - Hosting: one Cloudflare Worker (Hono) at radio.omotara.me, static files from `public/`, database in D1, no Supabase or Vercel.
 - Audio: YouTube through the hidden iframe player. Spotify is not used.
-- Listeners are anonymous (device id in localStorage, optional display name, random fabric name). Names show on shoutouts only.
+- Listeners are anonymous (device id in localStorage, optional display name, random "pseudo alfa"-style name). Names show on shoutouts only.
 - Admins: emailed sign-in link sent through Resend (`src/admin.js`). Link is single use and lasts 15 minutes; the session cookie lasts 30 days. Only hashes are stored in D1. Allowed addresses are `ADMIN_EMAILS`.
 - Songs when nothing is queued: Gemini suggestions imitating a 2018 Spotify song radio; ListenBrainz as the backup. Last.fm was dropped because its API now needs a Pro subscription.
 - YouTube: two keys, daily allowance counted per key per Pacific day, meter from 75%, searches pause at 85%.

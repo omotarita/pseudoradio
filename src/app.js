@@ -193,7 +193,7 @@ export function createApp(S = defaultSettings, deps = {}) {
     const email = await A.adminEmail(c.req.raw, c.env, c.env.DB, now());
     c.set("admin", !!email);
     c.set("owner", email ? "admin:" + email : dev); // an admin is the same person on every device
-    c.set("name", email ? A.adminName(c.env, email) || name || "Admin" : name || "Anonymous"); // an admin's name is fixed in ADMIN_EMAILS
+    c.set("name", email ? A.adminName(c.env, email) || name || "Admin" : name || "pseudo"); // an admin's name is fixed in ADMIN_EMAILS
     await next();
   });
 
