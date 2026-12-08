@@ -1,7 +1,7 @@
 // Everything that reads or changes shared state. Each function takes the D1 database (`db`).
 // Changes that must not collide (advancing the clock, caps, claiming the theme) are single
 // statements or batches whose conditions are checked by the database itself.
-import { parseTrack, shuffledIndex } from "../lib.js";
+import { parseTrack, shuffledIndex, norm, artistBlocked } from "../lib.js";
 
 export const one = (db, sql, ...a) =>
   db
@@ -438,3 +438,18 @@ export async function rateHit(db, key, windowMs, nowMs) {
   );
   return r.n;
 }
+
+/* ----------------------------- artists the radio never picks ----------------------------- */
+export const blockedArtists = (db) => all(db, "select key, name from blocked_artists order by at desc, key");
+
+/** Blocks an artist, and takes any of their songs out of the radio's own upcoming picks. Returns false if the name is empty. */
+export async function blockArtist(db, name, nowMs) {
+  const key = norm(name);
+  if (!key) return false;
+  await run(db, "insert or ignore into blocked_artists (key, name, at) values (?, ?, ?)", key, String(name).trim(), nowMs);
+  const set = new Set([key]);
+  const waiting = await all(db, "select id, artist from queue where played = 0 and kind = 'auto'");
+  for (const q of waiting) if (artistBlocked(set, q.artist)) await run(db, "delete from queue where id = ?", q.id);
+  return true;
+}
+export const unblockArtist = async (db, key) => changed(await run(db, "delete from blocked_artists where key = ?", String(key)));

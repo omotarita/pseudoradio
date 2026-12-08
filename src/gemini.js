@@ -78,7 +78,7 @@ Answer with JSON: {"order":[<candidate numbers, best first>]}`;
 
   /** The radio's main source of "songs like these", imitating a circa-2018 Spotify song radio.
       Returns [{artist, track}] best-first (ordered to flow from what has just played), or null. */
-  async function suggest({ theme, seeds, avoid, count, mix = null }) {
+  async function suggest({ theme, seeds, avoid, count, mix = null, blocked = [] }) {
     if (!enabled) return null;
     try {
       // how many songs of each fame level to ask for
@@ -108,6 +108,8 @@ Day's theme: ${theme ? `${theme.title}. ${theme.description || ""}` : "none set 
 
 Do not suggest any of these, which played recently:
 ${avoid.map((r) => `${r.artist} - ${r.track}`).join("; ") || "(nothing)"}
+
+Never suggest songs by these artists: ${blocked.join("; ") || "(none)"}
 
 Rules: original studio recordings only (no live versions, remixes, covers, karaoke or tribute versions). Only real, released songs you are sure exist, with the artist and song title spelled exactly as released.
 Give ${count} songs.

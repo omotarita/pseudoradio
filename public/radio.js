@@ -425,16 +425,58 @@ async function openPlaylist() {
   );
 }
 
+/* ---- admin: who you are, and artists the radio never picks ---- */
+function openAdmin() {
+  openSheet(
+    `<h2 id="mt">Admin</h2><p class="sub">You’re signed in as <b>${esc(myName())}</b>. Your name is set in <code>ADMIN_EMAILS</code>, so it’s the same on every device.</p>
+  <h3>Never queue these artists</h3>
+  <p class="sub">The radio won’t pick their songs. People can still queue them.</p>
+  <label class="fld"><span>Artist</span><input id="bN" maxlength="80" autocomplete="off" placeholder="Artist name"></label>
+  <div class="row"><button class="btn" type="button" id="bAdd">Add</button></div>
+  <p class="msg" id="bM" role="status"></p>
+  <ul class="list" id="bL"></ul>`,
+    (sh) => {
+      const In = sh.querySelector("#bN"),
+        List = sh.querySelector("#bL"),
+        M = sh.querySelector("#bM");
+      const paint = (artists) => {
+        List.innerHTML = artists.length
+          ? artists.map((a) => `<li><span>${esc(a.name)}</span><button type="button" data-k="${esc(a.key)}" aria-label="Allow ${esc(a.name)} again">Remove</button></li>`).join("")
+          : "";
+        List.querySelectorAll("[data-k]").forEach(
+          (b) =>
+            (b.onclick = () =>
+              api("/api/blocked/" + encodeURIComponent(b.dataset.k), { method: "DELETE" })
+                .then((r) => paint(r.artists))
+                .catch((e) => say(M, errText(e), "err"))),
+        );
+      };
+      api("/api/blocked")
+        .then((r) => paint(r.artists))
+        .catch((e) => say(M, errText(e), "err"));
+      const add = async () => {
+        if (!In.value.trim()) return;
+        say(M, "");
+        try {
+          const r = await api("/api/blocked", { method: "POST", body: { name: In.value } });
+          In.value = "";
+          paint(r.artists);
+          poll(); /* their songs leave the radio's upcoming picks straight away */
+        } catch (e) {
+          say(M, errText(e), "err");
+        }
+      };
+      sh.querySelector("#bAdd").onclick = add;
+      In.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") add();
+      });
+    },
+  );
+}
+
 /* ---- your name ---- */
 function openName() {
-  if (isAdmin()) {
-    openSheet(
-      `<h2 id="mt">Your name</h2><p class="sub">You’re signed in as an admin, so your name is <b>${esc(myName())}</b> on every device. It’s set in <code>ADMIN_EMAILS</code>.</p>
-  `,
-      () => {},
-    );
-    return;
-  }
+  if (isAdmin()) return openAdmin();
   openSheet(
     `<h2 id="mt">Your name</h2><p class="sub">It only appears on your shoutouts. Leave it empty and you’ll be <b>${esc(anon)}</b>.</p>
   <label class="fld"><span>Display name</span><input id="nN" maxlength="30" autocomplete="off" value="${esc(store.get("pr.name") || "")}" placeholder="${esc(anon)}"></label>
@@ -570,6 +612,7 @@ function applyState() {
   paintSlot();
   /* admin and allowance badges */
   $("#adm").hidden = !isAdmin();
+  $("#bA").setAttribute("aria-label", isAdmin() ? "Admin" : "Your name");
   $("#bP").hidden = !isAdmin(); /* only admins change the default playlist */
   const q = s.quota || { percent: 0, show: false },
     meter = $("#meter");

@@ -3,7 +3,7 @@
 // 2. If Gemini is unavailable or gives too few, ListenBrainz fills in: similar artists, then their most-listened songs.
 // 3. Repeat rules are applied, then only the next few songs are found on YouTube (cheaply, remembering every match).
 import { all, one, run } from "./db.js";
-import { norm, trackKey } from "../lib.js";
+import { norm, trackKey, artistBlocked } from "../lib.js";
 
 const changed = (r) => (r.meta ? r.meta.changes : r.changes) > 0;
 const UA = "pseudoradio/3.0 ( https://radio.omotara.me )"; // MusicBrainz asks every app to identify itself
@@ -165,6 +165,8 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
         });
       let viaGemini = 0,
         viaLB = 0;
+      const blockedRows = await all(db, "select key, name from blocked_artists");
+      const blockedKeys = new Set(blockedRows.map((r) => r.key));
       const sug = gemini && gemini.enabled
         ? await gemini.suggest({
             theme,
@@ -172,6 +174,7 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
             avoid: recent.slice(-E.recentSongsBlocked),
             count: E.geminiSuggest,
             mix: E.reach,
+            blocked: blockedRows.map((r) => r.name),
           })
         : null;
       if (sug) {
@@ -205,7 +208,7 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
       const ranked = [];
       for (const [k, c] of cand) {
         const n48 = c48.get(k) || 0;
-        if (bad.has(k) || blocked.has(k) || n48 >= E.maxPlaysPer48h) continue;
+        if (bad.has(k) || blocked.has(k) || n48 >= E.maxPlaysPer48h || artistBlocked(blockedKeys, c.artist)) continue;
         const n7 = c7.get(k) || 0;
         c.score *= Math.pow(0.4, n48) * Math.pow(0.85, Math.max(0, n7 - n48)) * (c.g ? 1 : 0.9 + 0.2 * Math.random());
         ranked.push(c);

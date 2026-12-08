@@ -111,6 +111,14 @@ export function norm(s) {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+/** Is this artist (or anyone credited alongside them, "A, B", "A & B", "A x B", "A feat. B") on the blocked list? `blocked` is a Set of norm() keys. */
+export function artistBlocked(blocked, artist) {
+  if (!blocked || !blocked.size) return false;
+  if (blocked.has(norm(artist))) return true;
+  return String(artist || "")
+    .split(/\s*(?:,|;|&|\+|\bfeat\.?|\bft\.?|\bfeaturing\b|\bx\b|\bwith\b)\s*/i)
+    .some((p) => p && blocked.has(norm(p)));
+}
 export const trackKey = (artist, track) => norm(artist) + "|" + norm(track);
 
 /** A display name: letters, numbers and basic punctuation only, at most `max` characters. */

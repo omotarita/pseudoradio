@@ -162,3 +162,10 @@ create table if not exists track_views (
   video_id text primary key,
   views integer not null
 );
+
+-- Artists the radio must never pick (an admin sets these). People can still queue their songs.
+create table if not exists blocked_artists (
+  key text primary key,          -- norm(name)
+  name text not null,
+  at integer not null
+);

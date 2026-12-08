@@ -26,6 +26,7 @@ export default {
   playlistWhy: "For example, “{title}” can’t be used because {reason}",
   playlistAdmin: "Only admins can change the default playlist",
   adminOnly: "Only admins can do that",
+  artistBad: "Enter an artist’s name",
   queueFull:
     "You already have {max} songs queued. A slot opens each time one of yours plays or you remove one",
 

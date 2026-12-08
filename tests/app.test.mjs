@@ -927,6 +927,51 @@ console.log("Admin: History, theme and queue order");
 }
 
 /* ================= 11. the page's settings ================= */
+console.log("Blocked artists");
+{
+  const w = fresh();
+  const s0 = (await state(w)).body;
+  await w.bgDone();
+  reset(w);
+  seedPlay(w, s0.day, "Artist A", "Song 1");
+  await state(w);
+  await w.bgDone();
+  const autos = () => w.raw.prepare("select artist from queue where kind='auto' and played=0 order by id").all().map((x) => x.artist);
+  assert.deepEqual(autos(), ["Artist D", "Artist C", "Artist B"]);
+  const ad = { ...B, cookie: "pr_admin=" + (await adminToken(w)).token };
+
+  assert.equal((await w.call("GET", "/api/blocked", null, A)).status, 403);
+  assert.equal((await w.call("POST", "/api/blocked", { name: "Artist D" }, A)).status, 403);
+  assert.equal((await w.call("DELETE", "/api/blocked/artist d", null, A)).status, 403);
+  ok("ordinary listeners can't see or change the blocked artists");
+
+  assert.equal((await w.call("POST", "/api/blocked", { name: "   " }, ad)).status, 400);
+  let r = await w.call("POST", "/api/blocked", { name: "  artist   D " }, ad);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.artists.map((x) => x.key), ["artist d"]);
+  assert.ok(!autos().includes("Artist D"));
+  ok("an admin can block an artist, and their songs leave the radio's upcoming picks");
+
+  // the radio won't pick them again, and Gemini is told
+  w.raw.prepare("update queue set played = 1 where kind='auto'").run();
+  w.raw.exec("update engine_lock set until = 0");
+  await state(w);
+  await w.bgDone();
+  assert.ok(!autos().includes("Artist D"));
+  assert.match(lastGeminiPrompt, /Never suggest songs by these artists: artist D/);
+  ok("the radio never picks a blocked artist, and Gemini is told not to suggest them");
+
+  // listeners can still queue them
+  const dv = CAT.find((v) => v.artist === "Artist D").id;
+  assert.equal((await w.call("POST", "/api/queue", { videoId: dv }, A)).status, 200);
+  ok("a person can still queue a blocked artist's song");
+
+  r = await w.call("DELETE", "/api/blocked/artist%20d", null, ad);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.artists, []);
+  ok("an admin can allow an artist again");
+}
+
 console.log("Page settings");
 {
   const w = fresh();

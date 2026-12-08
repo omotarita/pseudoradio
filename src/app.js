@@ -456,6 +456,25 @@ export function createApp(S = defaultSettings, deps = {}) {
   });
 
   /* ----------------------------- admin: History, theme of any day, queue order ----------------------------- */
+  app.get("/api/blocked", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    return c.json({ artists: await D.blockedArtists(svc(c).db) });
+  });
+  app.post("/api/blocked", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    const b = await c.req.json().catch(() => ({}));
+    const name = String(b.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!(await D.blockArtist(svc(c).db, name, now()))) return send(c, 400, "bad", TEXT.artistBad);
+    return c.json({ artists: await D.blockedArtists(svc(c).db) });
+  });
+  app.delete("/api/blocked/:key", async (c) => {
+    const denied = adminOnly(c);
+    if (denied) return denied;
+    await D.unblockArtist(svc(c).db, c.req.param("key"));
+    return c.json({ artists: await D.blockedArtists(svc(c).db) });
+  });
   app.delete("/api/history/song/:id", async (c) => {
     const denied = adminOnly(c);
     if (denied) return denied;
