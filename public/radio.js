@@ -482,7 +482,7 @@ function openAdmin() {
 function openName() {
   if (isAdmin()) return openAdmin();
   openSheet(
-    `<h2 id="mt">Your name</h2><p class="sub">It only appears on your shoutouts. Leave it empty and you’ll be <b>${esc(anon)}</b>.</p>
+    `<h2 id="mt">Your name</h2><p class="sub">What shows on your shoutouts. Stay anonymous and it'll show <b>${esc(anon)}</b>.</p>
   <label class="fld"><span>Display name</span><input id="nN" maxlength="30" autocomplete="off" value="${esc(store.get("pr.name") || "")}" placeholder="${esc(anon)}"></label>
   <p class="msg" id="nM" role="status"></p>
   <div class="row">${isAdmin() ? "" : '<a class="sub" style="margin:0 auto 0 0" href="/admin">Admin sign-in</a>'}<button class="btn" type="button" id="nS">Save</button></div>`,

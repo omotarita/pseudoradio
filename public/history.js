@@ -89,7 +89,7 @@
       const t = d.theme;
       const admin = isAdmin();
       sh.innerHTML =
-        `<button class="btn ghost hback" type="button" id="hB">← All days</button>` +
+        `<button class="btn ghost hback" type="button" id="hB">Back to History</button>` +
         `<h2 id="mt">${esc(t ? t.title : "No theme")}</h2>` +
         `<p class="sub">${esc(dayLabel(d.day))}${t && t.description ? `<br>${esc(t.description)}` : ""}</p>` +
         (admin
