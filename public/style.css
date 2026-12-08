@@ -597,6 +597,28 @@ textarea:focus-visible {
   font: 600 13px var(--f);
   cursor: pointer;
 }
+.list li.add {
+  background: rgba(0, 0, 0, 0.025);
+  border: 1px dashed var(--bd);
+  padding: 4px 6px 4px 12px;
+}
+.list li.add:focus-within {
+  background: var(--tn);
+  border-color: transparent;
+}
+.list li.add input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: 400 15px var(--f);
+  color: var(--ink);
+  padding: 8px 0;
+}
+.list li.add input::placeholder {
+  color: var(--mu);
+}
 .count {
   font-size: 12px;
   color: var(--mu);

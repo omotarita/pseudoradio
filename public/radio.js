@@ -430,19 +430,19 @@ function openAdmin() {
   openSheet(
     `<h2 id="mt">Admin</h2><p class="sub">You’re signed in as <b>${esc(myName())}</b>. Your name is set in <code>ADMIN_EMAILS</code>, so it’s the same on every device.</p>
   <h3>Never queue these artists</h3>
-  <p class="sub">The radio won’t pick their songs. People can still queue them.</p>
-  <label class="fld"><span>Artist</span><input id="bN" maxlength="80" autocomplete="off" placeholder="Artist name"></label>
-  <div class="row"><button class="btn" type="button" id="bAdd">Add</button></div>
-  <p class="msg" id="bM" role="status"></p>
-  <ul class="list" id="bL"></ul>`,
+  <ul class="list" id="bL"></ul>
+  <p class="msg" id="bM" role="status"></p>`,
     (sh) => {
-      const In = sh.querySelector("#bN"),
-        List = sh.querySelector("#bL"),
+      const List = sh.querySelector("#bL"),
         M = sh.querySelector("#bM");
-      const paint = (artists) => {
-        List.innerHTML = artists.length
-          ? artists.map((a) => `<li><span>${esc(a.name)}</span><button type="button" data-k="${esc(a.key)}" aria-label="Allow ${esc(a.name)} again">Remove</button></li>`).join("")
-          : "";
+      let add;
+      const paint = (artists, clear = false) => {
+        const old = List.querySelector("#bN"),
+          typed = old && !clear ? old.value : "",
+          focused = !old || document.activeElement === old; /* keep what's typed, and the cursor, when the list redraws */
+        List.innerHTML =
+          artists.map((a) => `<li><span>${esc(a.name)}</span><button type="button" data-k="${esc(a.key)}" aria-label="Allow ${esc(a.name)} again">Remove</button></li>`).join("") +
+          `<li class="add"><input id="bN" maxlength="80" autocomplete="off" placeholder="Add an artist" aria-label="Add an artist"><button type="button" id="bAdd">Add</button></li>`;
         List.querySelectorAll("[data-k]").forEach(
           (b) =>
             (b.onclick = () =>
@@ -450,26 +450,30 @@ function openAdmin() {
                 .then((r) => paint(r.artists))
                 .catch((e) => say(M, errText(e), "err"))),
         );
+        const In = List.querySelector("#bN");
+        In.value = typed;
+        if (focused) In.focus();
+        List.querySelector("#bAdd").onclick = () => add();
+        List.querySelector("#bN").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") add();
+        });
       };
-      api("/api/blocked")
-        .then((r) => paint(r.artists))
-        .catch((e) => say(M, errText(e), "err"));
-      const add = async () => {
+      add = async () => {
+        const In = List.querySelector("#bN");
         if (!In.value.trim()) return;
         say(M, "");
         try {
           const r = await api("/api/blocked", { method: "POST", body: { name: In.value } });
-          In.value = "";
-          paint(r.artists);
+          paint(r.artists, true);
           poll(); /* their songs leave the radio's upcoming picks straight away */
         } catch (e) {
           say(M, errText(e), "err");
         }
       };
-      sh.querySelector("#bAdd").onclick = add;
-      In.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") add();
-      });
+      paint([]);
+      api("/api/blocked")
+        .then((r) => paint(r.artists))
+        .catch((e) => say(M, errText(e), "err"));
     },
   );
 }

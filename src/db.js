@@ -440,7 +440,7 @@ export async function rateHit(db, key, windowMs, nowMs) {
 }
 
 /* ----------------------------- artists the radio never picks ----------------------------- */
-export const blockedArtists = (db) => all(db, "select key, name from blocked_artists order by at desc, key");
+export const blockedArtists = (db) => all(db, "select key, name from blocked_artists order by at, key");
 
 /** Blocks an artist, and takes any of their songs out of the radio's own upcoming picks. Returns false if the name is empty. */
 export async function blockArtist(db, name, nowMs) {
