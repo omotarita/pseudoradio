@@ -411,7 +411,6 @@ function openAdmin() {
   openSheet(
     `<h2 id="mt">Admin</h2><p class="sub">You’re signed in as <b>${esc(myName())}</b>. Your name is set in <code>ADMIN_EMAILS</code>, so it’s the same on every device.</p>
   <h3>Default playlist</h3>
-  <p class="sub">Plays when nothing is queued. It doesn’t seed the radio’s own picks; only songs people queue do.</p>
   <ul class="list"><li class="add"><input id="pU" type="url" placeholder="YouTube playlist or video link" aria-label="YouTube playlist or video link" autocomplete="off"><button type="button" id="pS">Save</button></li></ul>
   <p class="msg" id="pM" role="status"></p>
   <h3>Never queue these artists</h3>
