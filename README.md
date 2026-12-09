@@ -34,7 +34,7 @@ To look at the page with fake data and no keys: `node --no-warnings tests/serve.
 ## Worth knowing
 
 - **Tuning:** every number is in `settings.js`, and the wording the server sends is in `messages.js`.
-- **Default playlist:** edit it from the page (playlist button, top bar). It plays when nothing else is queued, and seeds the radio's own picks.
+- **Default playlist:** edit it in the Admin panel (the person button, top bar, when signed in as an admin). It plays when nothing else is queued. It does not seed the radio's own picks.
 - **YouTube allowance:** 10,000 units a day per key, reset at midnight Pacific. A meter appears at 75%; song search pauses at 85% (pasted links still work, at 1 unit instead of 100).
 - **Song picks:** Gemini suggests songs like a 2018 Spotify song radio; ListenBrainz is the backup. A song plays at most twice in 48 hours, and the same artist at most twice in a row.
 - **Untested:** live Resend, YouTube, Gemini and ListenBrainz responses. See `HANDOFF.md`.

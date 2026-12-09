@@ -29,7 +29,7 @@ export default {
   engine: {
     enabled: true,
     bufferSize: 3, // radio picks kept lined up (and found on YouTube) ahead of time
-    seedSongs: 5, // how many of the latest songs people chose (queued, or the default playlist) to look for similar ones to. The radio's own picks are never seeds
+    seedSongs: 5, // how many of the latest songs people queued to look for similar ones to. The default playlist and the radio's own picks are never seeds, and with nothing queued the radio makes no picks of its own
     themeShare: 0.33, // about this share of picks are led by the day's theme (what the lyrics are about), the rest by sound
     vibe: {
       maxStep: 2, // each song's energy and mood (each 0 to 10) may differ from the song before by at most this much. Genre can change freely

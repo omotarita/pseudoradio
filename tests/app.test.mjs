@@ -283,7 +283,7 @@ const seedPlay = (w, day, artist, track, id = PL[0].id) => {
   w.raw.exec("delete from plays");
   w.raw
     .prepare("insert into plays (day, video_id, title, author, artist, track, src, played_at) values (?,?,?,?,?,?,?,?)")
-    .run(day, id, artist + " - " + track, artist, artist, track, "d", clock);
+    .run(day, id, artist + " - " + track, artist, artist, track, "q", clock); // a song somebody queued
 };
 console.log("The similar-songs engine");
 {
@@ -519,6 +519,25 @@ console.log("Seeds, lenses, vibe and theme");
   assert.match(lastGeminiPrompt.split("which played recently:")[1], /Artist C - Song 1/);
   ok("the radio's own picks aren't seeds, but still can't be repeated");
 
+  // the default playlist is never a seed: with nothing ever queued the radio makes no picks of its own
+  w = fresh();
+  const s2 = (await state(w)).body;
+  await w.bgDone();
+  reset(w);
+  w.raw.exec("delete from plays");
+  w.raw
+    .prepare("insert into plays (day, video_id, title, author, artist, track, src, played_at) values (?,?,?,?,?,?,?,?)")
+    .run(s2.day, PL[0].id, "Artist A - Song 1", "Artist A", "Artist A", "Song 1", "d", clock);
+  geminiSongs = keep;
+  const gem = lastGeminiPrompt;
+  lastGeminiPrompt = "";
+  await state(w);
+  await w.bgDone();
+  assert.equal(w.raw.prepare("select count(*) n from queue where kind='auto'").get().n, 0);
+  assert.equal(lastGeminiPrompt, "", "Gemini isn't even asked");
+  lastGeminiPrompt = gem;
+  ok("songs from the default playlist never seed the radio: with nothing queued, it makes no picks");
+
   // each batch leans on one angle
   assert.ok(settings.engine.lenses.some((l) => lastGeminiPrompt.includes("ANGLE for this batch: lean on " + l)));
   ok("each batch leans on one of the angles in settings.js");
@@ -538,7 +557,7 @@ console.log("Repeat and artist rules");
   ins.run(s.day, "x", "t", "a", "Artist B", "Song 1", "a", clock - 3 * 36e5);
   ins.run(s.day, "x", "t", "a", "Artist B", "Song 1", "a", clock - 2 * 36e5);
   ins.run(s.day, "x", "t", "a", "Artist C", "Song 1", "a", clock - 30 * 36e5);
-  ins.run(s.day, PL[0].id, PL[0].title, PL[0].author, "Artist A", "Song 1", "d", clock - 1000);
+  ins.run(s.day, PL[0].id, PL[0].title, PL[0].author, "Artist A", "Song 1", "q", clock - 1000);
   const rnd = Math.random;
   Math.random = () => 0.5;
   await state(w);

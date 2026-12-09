@@ -153,15 +153,11 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
       const recent = (
         await all(db, "select artist, track from plays order by id desc limit ?", Math.max(E.seedSongs, E.recentSongsBlocked))
       ).reverse(); // oldest first
-      // seeds are what people chose (queued, or the default playlist), never the radio's own picks, so it can't feed on itself
-      let seeds = (
-        await all(db, "select artist, track from plays where src in ('q','d') order by id desc limit ?", E.seedSongs)
+      // seeds are only songs people queued (however long ago), never the default playlist or the radio's own picks, so it can't feed on itself.
+      // Until someone has queued a song the radio makes no picks of its own and the default playlist just plays.
+      const seeds = (
+        await all(db, "select artist, track from plays where src = 'q' order by id desc limit ?", E.seedSongs)
       ).filter((r) => r.artist && r.track);
-      if (!seeds.length)
-        seeds = recent
-          .slice(-E.seedSongs)
-          .reverse()
-          .filter((r) => r.artist && r.track); // nothing chosen by people yet: use whatever played
       if (!seeds.length) return { skipped: "no seeds" };
       const tail = planned.length ? planned[planned.length - 1] : recent[recent.length - 1]; // the song the new picks will follow
       const lens = E.lenses && E.lenses.length ? E.lenses[Math.floor(Math.random() * E.lenses.length)] : "";

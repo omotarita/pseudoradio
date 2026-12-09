@@ -406,50 +406,42 @@ function openUpNext() {
   });
 }
 
-/* ---- default playlist (plays when nothing is queued and the radio has no picks; it also seeds the radio) ---- */
-async function openPlaylist() {
-  openSheet(
-    `<h2 id="mt">Default playlist</h2><p class="sub">Plays when the queue is empty</p>
-  <label class="fld"><span>YouTube playlist or video link</span><input id="pU" type="url" placeholder="https://" autocomplete="off"></label>
-  <p class="msg" id="pM" role="status"></p>
-  <div class="row"><button class="btn" type="button" id="pS">Save playlist</button></div>`,
-    (sh) => {
-      const U = sh.querySelector("#pU"),
-        M = sh.querySelector("#pM"),
-        S = sh.querySelector("#pS");
-      say(M, "Loading…");
-      api("/api/playlist")
-        .then((p) => {
-          U.value = p.source || "";
-          say(M, p.count ? `${p.count} songs in it now.` : "");
-        })
-        .catch(() => say(M, ""));
-      S.onclick = async () => {
-        S.disabled = true;
-        say(M, "Checking the playlist…");
-        try {
-          const r = await api("/api/playlist", { method: "POST", body: { url: U.value } });
-          say(M, `Saved. ${r.count} songs.`, "ok");
-          poll();
-        } catch (e) {
-          say(M, errText(e), "err");
-        }
-        S.disabled = false;
-      };
-    },
-  );
-}
-
-/* ---- admin: who you are, and artists the radio never picks ---- */
+/* ---- admin: who you are, the default playlist, and artists the radio never picks ---- */
 function openAdmin() {
   openSheet(
     `<h2 id="mt">Admin</h2><p class="sub">You’re signed in as <b>${esc(myName())}</b>. Your name is set in <code>ADMIN_EMAILS</code>, so it’s the same on every device.</p>
+  <h3>Default playlist</h3>
+  <p class="sub">Plays when nothing is queued. It doesn’t seed the radio’s own picks; only songs people queue do.</p>
+  <ul class="list"><li class="add"><input id="pU" type="url" placeholder="YouTube playlist or video link" aria-label="YouTube playlist or video link" autocomplete="off"><button type="button" id="pS">Save</button></li></ul>
+  <p class="msg" id="pM" role="status"></p>
   <h3>Never queue these artists</h3>
   <ul class="list" id="bL"></ul>
   <p class="msg" id="bM" role="status"></p>`,
     (sh) => {
       const List = sh.querySelector("#bL"),
         M = sh.querySelector("#bM");
+      const U = sh.querySelector("#pU"),
+        PM = sh.querySelector("#pM"),
+        S = sh.querySelector("#pS");
+      say(PM, "Loading…");
+      api("/api/playlist")
+        .then((p) => {
+          U.value = p.source || "";
+          say(PM, p.count ? `${p.count} songs in it now.` : "");
+        })
+        .catch(() => say(PM, ""));
+      S.onclick = async () => {
+        S.disabled = true;
+        say(PM, "Checking the playlist…");
+        try {
+          const r = await api("/api/playlist", { method: "POST", body: { url: U.value } });
+          say(PM, `Saved. ${r.count} songs.`, "ok");
+          poll();
+        } catch (e) {
+          say(PM, errText(e), "err");
+        }
+        S.disabled = false;
+      };
       let add;
       const paint = (artists, clear = false) => {
         const old = List.querySelector("#bN"),
@@ -634,7 +626,6 @@ function applyState() {
   /* admin and allowance badges */
   $("#adm").hidden = !isAdmin();
   $("#bA").setAttribute("aria-label", isAdmin() ? "Admin" : "Your name");
-  $("#bP").hidden = !isAdmin(); /* only admins change the default playlist */
   const q = s.quota || { percent: 0, show: false },
     meter = $("#meter");
   meter.hidden = !q.show;
@@ -797,7 +788,6 @@ function setTuned(on) {
 $("#bQ").onclick = openQueue;
 $("#bS").onclick = openShout;
 $("#bM").onclick = openUpNext;
-$("#bP").onclick = openPlaylist;
 $("#bA").onclick = openName;
 $("#tE").onclick = () => openTheme("edit");
 document.addEventListener("visibilitychange", () => {
