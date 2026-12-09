@@ -49,7 +49,7 @@
       if (!(modal && modal.sh === sh)) return;
       const i = days.findIndex((d) => d.day === day);
       if (i < 0) showList(sh);
-      else showDay(sh, i);
+      else showDay(sh, i, true);
     }
   
     function editTheme(sh, i) {
@@ -84,7 +84,8 @@
       };
     }
   
-    function showDay(sh, i) {
+    function showDay(sh, i, keep = false) {
+      const y = sh.scrollTop; /* after a Remove the same day is drawn again: stay where you were */
       const d = days[i];
       const t = d.theme;
       const admin = isAdmin();
@@ -98,8 +99,11 @@
         (d.songs.length
           ? `<ul class="list">${d.songs
               .map((s) => {
-                const { artist, song } = nameOf(s);
-                return `<li><span>${esc(song || "YouTube video")}${artist || s.src === "a" ? `<small class="hsm">${esc(artist)}${s.src === "a" ? (artist ? " · " : "") + "radio pick" : ""}</small>` : ""}</span>${admin ? `<button type="button" data-h="${s.id}" aria-label="Remove ${esc(song || "song")} from History">Remove</button>` : ""}</li>`;
+                const { song } = nameOf(s);
+                return songRow(s, {
+                  auto: s.src === "a",
+                  buttons: admin ? `<button type="button" data-h="${s.id}" aria-label="Remove ${esc(song || "song")} from History">Remove</button>` : "",
+                });
               })
               .join("")}</ul>`
           : '<p class="sub">No songs played.</p>') +
@@ -107,7 +111,8 @@
       wire(sh);
       const back = sh.querySelector("#hB");
       back.onclick = () => showList(sh);
-      back.focus();
+      sh.scrollTop = keep ? y : 0;
+      back.focus({ preventScroll: true });
       if (!admin) return;
       sh.querySelector("#hE").onclick = () => editTheme(sh, i);
       const del = sh.querySelector("#hD");

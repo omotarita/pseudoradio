@@ -60,6 +60,7 @@ let geminiSongs = [
   ["Ghost Four", "Nope"],
 ];
 let lastGeminiPrompt = "";
+let geminiAnchor = null;
 const LB_SIM = { "mbid-artist a": ["Artist B", "Artist C", "Artist D", "Artist E"] };
 const sent = []; // emails "sent" through the fake Resend
 
@@ -129,7 +130,10 @@ globalThis.fetch = async (u, o) => {
       : props.bpm
         ? { bpm: 124, energy: 0.7, c1: "#FF5C96", c2: "#ffaa46" }
         : props.songs
-          ? { songs: (geminiSongs || []).map(([artist, track, reach]) => ({ artist, track, ...(reach ? { reach } : {}) })) }
+          ? {
+              ...(geminiAnchor ? { anchor: geminiAnchor } : {}),
+              songs: (geminiSongs || []).map(([artist, track, reach, extra]) => ({ artist, track, ...(reach ? { reach } : {}), ...(extra || {}) })),
+            }
           : { order: geminiOrder || [] };
     return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(text) }] } }] });
   }
@@ -160,7 +164,7 @@ function fresh(S = settings, extra = {}) {
   const env = ENV(db, extra);
   const app = createApp(S, { now: () => clock });
   const call = async (method, path, body, o = {}) => {
-    const h = { "Content-Type": o.form ? "application/x-www-form-urlencoded" : "application/json", "X-Device": o.device || "device-aaaaaaaaaaaa", ...(o.headers || {}) };
+    const h = { "Content-Type": o.form ? "application/x-www-form-urlencoded" : "application/json", "X-Device": o.device || "device-aaaaaaaaaaaa", ...(o.idle ? {} : { "X-Listening": "1" }), ...(o.headers || {}) };
     if (o.name) h["X-Name"] = encodeURIComponent(o.name);
     if (o.cookie) h.Cookie = o.cookie;
     const r = await app.fetch(new Request("http://radio.test" + path, { method, headers: h, body: o.form ? o.form : body ? JSON.stringify(body) : undefined }), env);
@@ -296,7 +300,7 @@ console.log("The similar-songs engine");
   ok("it lines up three songs, in the order Gemini suggested them");
   assert.equal(lbTotal(), 0);
   ok("with enough Gemini suggestions, ListenBrainz isn't called at all");
-  assert.match(lastGeminiPrompt, /Spotify's "song radio" worked around 2018/);
+  assert.match(lastGeminiPrompt, /You are a music recommendation engine with the taste of a well-connected music obsessive\.\n/);
   assert.match(lastGeminiPrompt, /1\. Artist A - Song 1/);
   assert.match(lastGeminiPrompt, /collaborative filtering/i);
   assert.match(lastGeminiPrompt, /about 12 "niche", 10 "known" and 8 "huge"/);
@@ -419,6 +423,109 @@ console.log("Reach mix");
   geminiSongs = keep;
 }
 
+console.log("Seeds, lenses, vibe and theme");
+{
+  const mk = (n) => Array.from({ length: n }, (_, i) => addCat("Vibe " + (i + 1), "Tune"));
+  const V = mk(4);
+  const names = V.map((v) => v.artist);
+  const go = async ({ reach, themeShare = 0, theme = false, anchor, songs, vibe }) => {
+    const S2 = { ...settings, engine: { ...settings.engine, reach, themeShare, minCandidates: 1, ...(vibe ? { vibe } : {}) } };
+    const w = fresh(S2);
+    const s0 = (await state(w)).body;
+    await w.bgDone();
+    if (theme) await w.call("POST", "/api/theme", { title: "Monday mood", description: "slow" }, A);
+    reset(w);
+    seedPlay(w, s0.day, "Artist A", "Song 1");
+    geminiAnchor = anchor;
+    geminiSongs = songs;
+    await state(w);
+    await w.bgDone();
+    return w;
+  };
+  const autos = (w) => w.raw.prepare("select artist from queue where kind='auto' order by id").all().map((x) => x.artist);
+  const known = { huge: 0, known: 1, niche: 0 };
+  const keep = geminiSongs;
+
+  // vibe: each song within a step of the one before; a song that would shock is skipped
+  let w = await go({
+    reach: known,
+    anchor: { energy: 5, mood: 5, genre: "soul" },
+    songs: [
+      [names[0], "Tune", "known", { lead: "sound", genre: "edm", energy: 9, mood: 9 }],
+      [names[1], "Tune", "known", { lead: "sound", genre: "folk", energy: 6, mood: 5 }],
+      [names[2], "Tune", "known", { lead: "sound", genre: "pop", energy: 7, mood: 6 }],
+      [names[3], "Tune", "known", { lead: "sound", genre: "rock", energy: 8, mood: 7 }],
+    ],
+  });
+  assert.deepEqual(autos(w), [names[1], names[2], names[3]]);
+  ok("a song whose energy and mood jump too far is skipped, but the vibe can still travel a long way in steps");
+  assert.match(lastGeminiPrompt, /within 2 points/);
+  assert.match(lastGeminiPrompt, /"Artist A - Song 1"|follow "Artist A - Song 1"/);
+
+  w = await go({
+    reach: known,
+    anchor: { energy: 5, mood: 5, genre: "soul" },
+    songs: [
+      [names[0], "Tune", "known", { lead: "sound", genre: "edm", energy: 10, mood: 9 }],
+      [names[1], "Tune", "known", { lead: "sound", genre: "folk", energy: 8, mood: 8 }],
+    ],
+  });
+  assert.equal(autos(w)[0], names[1]);
+  ok("if nothing is within a step, the closest song is used");
+
+  // no more than two of one genre in a row
+  w = await go({
+    reach: known,
+    anchor: { energy: 5, mood: 5, genre: "jazz" },
+    songs: names.map((n, i) => [n, "Tune", "known", { lead: "sound", genre: i < 3 ? "pop" : "rock", energy: 5, mood: 5 }]),
+  });
+  assert.deepEqual(autos(w), [names[0], names[1], names[3]]);
+  ok("no more than two songs of one genre in a row");
+
+  // a third of picks are led by the theme (here: all of them, to see it work)
+  w = await go({
+    reach: known,
+    themeShare: 1,
+    theme: true,
+    anchor: null,
+    songs: [
+      [names[0], "Tune", "known", { lead: "sound", genre: "a", energy: 5, mood: 5 }],
+      [names[1], "Tune", "known", { lead: "theme", genre: "b", energy: 5, mood: 5 }],
+      [names[2], "Tune", "known", { lead: "sound", genre: "c", energy: 5, mood: 5 }],
+      [names[3], "Tune", "known", { lead: "theme", genre: "d", energy: 5, mood: 5 }],
+    ],
+  });
+  assert.deepEqual(autos(w), [names[1], names[3], names[0]]);
+  assert.match(lastGeminiPrompt, /"theme" songs, the rest "sound" songs/);
+  assert.match(lastGeminiPrompt, /never because of a title match/);
+  ok("theme-led songs fill the theme share, chosen for what the lyrics are about");
+
+  // seeds are what people chose, never the radio's own picks
+  w = fresh();
+  const s1 = (await state(w)).body;
+  await w.bgDone();
+  reset(w);
+  seedPlay(w, s1.day, "Artist A", "Song 1");
+  w.raw
+    .prepare("insert into plays (day, video_id, title, author, artist, track, src, played_at) values (?,?,?,?,?,?,?,?)")
+    .run(s1.day, "radiopick", "Artist C - Song 1", "Artist C", "Artist C", "Song 1", "a", clock + 1);
+  geminiAnchor = null;
+  geminiSongs = keep;
+  await state(w);
+  await w.bgDone();
+  const seedsPart = lastGeminiPrompt.split("Seeds, most recent first")[1].split("Day's theme")[0];
+  assert.match(seedsPart, /Artist A - Song 1/);
+  assert.doesNotMatch(seedsPart, /Artist C/);
+  assert.match(lastGeminiPrompt.split("which played recently:")[1], /Artist C - Song 1/);
+  ok("the radio's own picks aren't seeds, but still can't be repeated");
+
+  // each batch leans on one angle
+  assert.ok(settings.engine.lenses.some((l) => lastGeminiPrompt.includes("ANGLE for this batch: lean on " + l)));
+  ok("each batch leans on one of the angles in settings.js");
+  geminiAnchor = null;
+  geminiSongs = keep;
+}
+
 console.log("Repeat and artist rules");
 {
   const w = fresh();
@@ -523,10 +630,13 @@ console.log("YouTube allowance");
   // the allowance is counted by the real Pacific-time day
   w4.raw.exec("delete from quota");
   w4.raw.prepare("insert into quota (day, slot, used) values (?, 0, 880), (?, 1, 880)").run(...Array(2).fill(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date())));
-  st = (await state(w4)).body;
-  assert.equal(st.quota.show, true);
-  assert.ok(st.quota.percent >= 75);
+  const adm4 = { ...B, cookie: "pr_admin=" + (await adminToken(w4)).token };
+  assert.equal((await state(w4, adm4)).body.quota.show, true);
+  assert.ok((await state(w4, adm4)).body.quota.percent >= 75);
   ok("the usage meter only appears once 75% of the day's allowance is gone");
+  st = (await state(w4)).body;
+  assert.deepEqual(st.quota, { show: false });
+  ok("and only admins are sent it: everyone else gets no figure at all");
   const r4 = await w4.call("POST", "/api/resolve", { song: "Song 1", artist: "Artist C" }, A);
   assert.equal(r4.status, 503);
   assert.match(r4.body.message, /Song search is resting/);
@@ -543,6 +653,45 @@ console.log("YouTube allowance");
   assert.match(last.body.message, /lot of searches/);
   assert.equal((await w5.call("POST", "/api/resolve", { song: "Song 1", artist: "Artist C" }, B)).status, 200);
   ok("one person can't use up the allowance with searches, and others are unaffected");
+}
+
+/* ================= 4b. nobody listening ================= */
+console.log("An empty room");
+{
+  const w = fresh();
+  const f0 = (await state(w)).body; // a brand new radio starts its first track for whoever opens it
+  const first = f0.now;
+  assert.ok(first);
+  await w.bgDone();
+  reset(w);
+  seedPlay(w, f0.day, "Artist A", "Song 1");
+  const idle = { ...A, idle: true };
+  clock += first.duration * 1000 + 3100;
+  const calls = { ...ytCalls };
+  const s = (await state(w, idle)).body;
+  await w.bgDone();
+  assert.equal(s.now.seq, first.seq, "a page that isn't tuned in doesn't move the radio on");
+  assert.equal(w.raw.prepare("select count(*) n from queue where kind='auto'").get().n, 0);
+  assert.equal(ytCalls.search, calls.search, "and spends no YouTube searches");
+  ok("a page that isn't tuned in doesn't start songs or look for the radio's picks");
+  const s2 = (await state(w, A)).body;
+  await w.bgDone();
+  assert.equal(s2.now.seq, first.seq + 1);
+  assert.ok(w.raw.prepare("select count(*) n from queue where kind='auto'").get().n > 0);
+  ok("the moment someone tunes in, the radio carries on and lines up its picks");
+
+  // the radio's own picks stop once most of the allowance is gone
+  const S2 = { ...settings, youtube: { ...settings.youtube, radioStopsAtPercent: 50 } };
+  const w2 = fresh(S2);
+  const d2 = (await state(w2)).body.day;
+  await w2.bgDone();
+  reset(w2);
+  seedPlay(w2, d2, "Artist A", "Song 1");
+  w2.raw.prepare("insert or replace into quota (day, slot, used) values (?, 0, 9000), (?, 1, 9000)").run(...Array(2).fill(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date())));
+  await state(w2);
+  await w2.bgDone();
+  assert.equal(w2.raw.prepare("select count(*) n from queue where kind='auto'").get().n, 0);
+  ok("past the radio's share of the allowance, it stops looking for its own picks");
 }
 
 /* ================= 5. failed songs ================= */

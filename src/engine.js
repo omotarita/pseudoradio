@@ -1,5 +1,5 @@
 // What plays when nobody has queued anything.
-// 1. Gemini is asked for songs the way a circa-2018 Spotify song radio would pick them (see gemini.js).
+// 1. Gemini is asked for songs that listeners with the same taste would want next (see gemini.js).
 // 2. If Gemini is unavailable or gives too few, ListenBrainz fills in: similar artists, then their most-listened songs.
 // 3. Repeat rules are applied, then only the next few songs are found on YouTube (cheaply, remembering every match).
 import { all, one, run } from "./db.js";
@@ -141,6 +141,9 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
   /** Lines up more radio picks if fewer than bufferSize are waiting. Only one refill runs at a time. */
   async function refill({ theme = null, nowMs = Date.now() } = {}) {
     if (!enabled) return { skipped: "off" };
+    // YouTube searches for the radio's own picks stop early, leaving the rest of the day's allowance for people (the free default playlist plays meanwhile)
+    const stopAt = S.youtube && S.youtube.radioStopsAtPercent;
+    if (stopAt && yt && (await yt.usage()).percent >= stopAt) return { skipped: "budget" };
     const lock = await run(db, "update engine_lock set until = ? where id = 1 and until < ?", nowMs + E.lockSeconds * 1000, nowMs);
     if (!changed(lock)) return { skipped: "busy" };
     try {
@@ -150,11 +153,18 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
       const recent = (
         await all(db, "select artist, track from plays order by id desc limit ?", Math.max(E.seedSongs, E.recentSongsBlocked))
       ).reverse(); // oldest first
-      const seeds = recent
-        .slice(-E.seedSongs)
-        .reverse()
-        .filter((r) => r.artist && r.track);
+      // seeds are what people chose (queued, or the default playlist), never the radio's own picks, so it can't feed on itself
+      let seeds = (
+        await all(db, "select artist, track from plays where src in ('q','d') order by id desc limit ?", E.seedSongs)
+      ).filter((r) => r.artist && r.track);
+      if (!seeds.length)
+        seeds = recent
+          .slice(-E.seedSongs)
+          .reverse()
+          .filter((r) => r.artist && r.track); // nothing chosen by people yet: use whatever played
       if (!seeds.length) return { skipped: "no seeds" };
+      const tail = planned.length ? planned[planned.length - 1] : recent[recent.length - 1]; // the song the new picks will follow
+      const lens = E.lenses && E.lenses.length ? E.lenses[Math.floor(Math.random() * E.lenses.length)] : "";
 
       // 1. candidates. Gemini first: its list is already in the order that flows best, so it keeps that order.
       const cand = new Map();
@@ -175,10 +185,14 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
             count: E.geminiSuggest,
             mix: E.reach,
             blocked: blockedRows.map((r) => r.name),
+            lens,
+            anchor: tail ? { artist: tail.artist, track: tail.track } : null,
+            themeShare: E.themeShare || 0,
+            step: (E.vibe && E.vibe.maxStep) ?? 2,
           })
         : null;
       if (sug) {
-        add(sug, (t, i, n) => ({ score: 1 - (0.5 * i) / n, g: true, tier: t.tier }));
+        add(sug, (t, i, n) => ({ score: 1 - (0.5 * i) / n, g: true, tier: t.tier, lead: t.lead, genre: t.genre, energy: t.energy, mood: t.mood }));
         viaGemini = sug.length;
       }
       if (cand.size < E.minCandidates && E.listenBrainz)
@@ -236,14 +250,39 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
         return "known";
       };
       const pool = [...ordered];
+      // the vibe of the song the next pick follows (Gemini scored the anchor on the same scale as its suggestions), and the genres just before
+      const V = E.vibe || {},
+        step = V.maxStep ?? 2;
+      let ref = (sug && sug.anchor) || null;
+      const genres = ref && ref.genre ? [ref.genre] : [];
+      const dist = (c) => (ref && c.energy != null && c.mood != null ? Math.max(Math.abs(c.energy - ref.energy), Math.abs(c.mood - ref.mood)) : 0);
+      const genreOK = (c) => !c.genre || !V.genreRunMax || genres.length < V.genreRunMax || !genres.slice(-V.genreRunMax).every((g) => g === c.genre);
+      const drawLead = () => (theme && E.themeShare ? (Math.random() < E.themeShare ? "theme" : "sound") : null);
       let added = 0,
         tries = 0;
       while (pool.length && added < need && tries < need + 4) {
-        // each slot gets a fame level drawn from the mix; the best-ordered song of that level fills it (any level if none is left)
-        const tier = drawTier();
-        const ok_ = (c) => artistAllowed(ctx, c.artist);
-        let i = tier ? pool.findIndex((c) => (c.tier || "known") === tier && ok_(c)) : -1;
-        if (i < 0) i = pool.findIndex(ok_);
+        // each slot draws a fame level and (if there is a theme) whether it is theme-led. The best-ordered song that suits, and keeps the vibe within a step of the last, fills it.
+        const tier = drawTier(),
+          lead = drawLead();
+        const base = (c) => artistAllowed(ctx, c.artist) && genreOK(c);
+        const find = (pred) => pool.findIndex((c) => base(c) && dist(c) <= step && pred(c));
+        const isTier = (c) => (c.tier || "known") === tier,
+          isLead = (c) => (c.lead || "sound") === lead;
+        let i = -1;
+        for (const pred of [
+          (c) => (!tier || isTier(c)) && (!lead || isLead(c)),
+          (c) => !lead || isLead(c),
+          (c) => !tier || isTier(c),
+          () => true,
+        ])
+          if ((i = find(pred)) >= 0) break;
+        if (i < 0) {
+          // nothing keeps the vibe within a step: take the closest one
+          let best = Infinity;
+          pool.forEach((c, j) => {
+            if (base(c) && dist(c) < best) ((best = dist(c)), (i = j));
+          });
+        }
         if (i < 0) break;
         const [c] = pool.splice(i, 1);
         tries++;
@@ -274,6 +313,8 @@ export function createEngine({ db, env, S, yt, gemini, fetchFn = fetch }) {
         );
         have.add(v.id);
         ctx.push(norm(c.artist));
+        if (c.energy != null && c.mood != null) ref = { energy: c.energy, mood: c.mood };
+        if (c.genre) genres.push(c.genre);
         added++;
       }
       return { added, viaGemini, viaLB, candidates: top.length };

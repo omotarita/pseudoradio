@@ -119,6 +119,7 @@ export function createApp(S = defaultSettings, deps = {}) {
           refreshSeconds: S.page.refreshSeconds,
           refreshHiddenSeconds: S.page.refreshSecondsHidden,
           themeSeconds: S.page.themeSeconds,
+          idleUntuneHours: S.page.idleUntuneHours || 0,
           pausePercent: S.youtube.userSearchesStopAtPercent,
         },
         text: { failed: TEXT.failed, queueFull: TEXT.queueFull },
@@ -213,14 +214,18 @@ export function createApp(S = defaultSettings, deps = {}) {
     });
     let snap = await D.snapshot(db, snapArgs());
     const n = snap.now;
-    if (!n || now() >= n.startedAt + n.duration * 1000) {
+    /* Only a page that is tuned in keeps the radio moving and lines up its next songs. Pages that are just open
+       (or forgotten in a tab) only look, so nobody spends YouTube searches on an empty room. The very first
+       track of a new radio is the one exception. */
+    const listening = c.req.header("X-Listening") === "1";
+    if ((listening || !n) && (!n || now() >= n.startedAt + n.duration * 1000)) {
       try {
         if (await advance(c)) snap = await D.snapshot(db, snapArgs());
       } catch (e) {
         console.error("Could not start a track:", e.message);
       }
     }
-    if (await engine.needsRefill()) bg(c, engine.refill({ theme: snap.theme, nowMs: now() }));
+    if (listening && (await engine.needsRefill())) bg(c, engine.refill({ theme: snap.theme, nowMs: now() }));
     /* tempo, energy and colours for the picture: from the cache, or asked of Gemini in the background (once per song per 10 minutes) */
     let feel = null;
     const cur = snap.now;
@@ -273,7 +278,7 @@ export function createApp(S = defaultSettings, deps = {}) {
       theme: snap.theme,
       claim: snap.claim,
       choosing: snap.choosing,
-      quota: { percent: u.percent, show: u.percent >= S.youtube.meterFromPercent },
+      quota: admin ? { percent: u.percent, show: u.percent >= S.youtube.meterFromPercent } : { show: false }, // the allowance is for admins only
     });
   });
 

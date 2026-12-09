@@ -29,8 +29,24 @@ export default {
   engine: {
     enabled: true,
     bufferSize: 3, // radio picks kept lined up (and found on YouTube) ahead of time
-    seedSongs: 5, // how many recent songs to look for similar ones to
-    geminiSuggest: 30, // songs Gemini is asked for each time (like a 2018 Spotify song radio, but with the reach mix below)
+    seedSongs: 5, // how many of the latest songs people chose (queued, or the default playlist) to look for similar ones to. The radio's own picks are never seeds
+    themeShare: 0.33, // about this share of picks are led by the day's theme (what the lyrics are about), the rest by sound
+    vibe: {
+      maxStep: 2, // each song's energy and mood (each 0 to 10) may differ from the song before by at most this much. Genre can change freely
+      genreRunMax: 2, // at most this many songs of one genre in a row
+    },
+    // Each refill picks one of these at random and tells Gemini to lean on it, so the picks don't all come from one circle
+    lenses: [
+      "the voice: similar vocal tone, delivery or timbre",
+      "the same era or moment in time, but from a different genre",
+      "the same lyrical subject matter or emotional situation",
+      "the producers, songwriters and session musicians behind the seeds, and who else they worked with",
+      "the same energy and pace, from artists in other scenes",
+      "what fans of the seed artists recommend to each other on forums, subreddits and listener-made lists",
+      "the same instrumentation or production texture",
+      "artists the seeds cite as influences, or who cite them",
+    ],
+    geminiSuggest: 30, // songs Gemini is asked for each time (with the reach mix below)
     minCandidates: 10, // if Gemini gives fewer than this, ListenBrainz fills in
     listenBrainz: true, // the free backup source
     lbSeeds: 2, // recent songs the backup looks up
@@ -64,6 +80,7 @@ export default {
     unitsPerKeyPerDay: 10000,
     reserveUnits: 300, // stop short of the limit by this much
     meterFromPercent: 75, // the usage meter appears once this much of the day's allowance is used
+    radioStopsAtPercent: 70, // the radio stops looking for its own picks here (the default playlist plays instead), so people can still search
     userSearchesStopAtPercent: 85, // song + artist searches pause here, leaving the rest for the radio's own picks
     searchesPerPersonPerHour: 15, // song + artist searches one device can make
   },
@@ -90,5 +107,6 @@ export default {
     refreshSeconds: 15, // how often an open page checks for changes (it also refreshes instantly on updates)
     themeSeconds: 8, // how long "Now playing" and today's theme each show in the top bar before swapping
     refreshSecondsHidden: 60, // ...while its tab is in the background
+    idleUntuneHours: 4, // a tuned-in tab nobody has touched for this long stops playing (0 = never). The radio only runs while someone is tuned in
   },
 };

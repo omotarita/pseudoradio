@@ -76,9 +76,9 @@ Answer with JSON: {"order":[<candidate numbers, best first>]}`;
     }
   }
 
-  /** The radio's main source of "songs like these", imitating a circa-2018 Spotify song radio.
+  /** The radio's main source of "songs like these", based on collaborative filtering and fan knowledge.
       Returns [{artist, track}] best-first (ordered to flow from what has just played), or null. */
-  async function suggest({ theme, seeds, avoid, count, mix = null, blocked = [] }) {
+  async function suggest({ theme, seeds, avoid, count, mix = null, blocked = [], lens = "", anchor = null, themeShare = 0, step = 2 }) {
     if (!enabled) return null;
     try {
       // how many songs of each fame level to ask for
@@ -87,19 +87,26 @@ Answer with JSON: {"order":[<candidate numbers, best first>]}`;
         nHuge = Math.round((count * w.huge) / tot),
         nNiche = Math.round((count * w.niche) / tot),
         nKnown = Math.max(0, count - nHuge - nNiche);
-      const prompt = `You are a music recommendation engine with the taste of a well-connected music obsessive, built on how Spotify's "song radio" worked around 2018.
-Seeds are the songs just played. Choose what a listener with this exact taste would want next:
+      const nTheme = theme ? Math.round(count * themeShare) : 0;
+      const prompt = `You are a music recommendation engine with the taste of a well-connected music obsessive.
+Seeds are songs that listeners chose. Choose what a listener with this exact taste would want next:
 - Collaborative filtering: songs that real listeners put in the same playlists and listening sessions as the seeds.
-- Similarity of FEEL, not of genre label: texture, production, mood, tempo, energy, voice, and the scene or community the artists come from. Don't stay inside one genre or era if the feeling carries across. The link between songs is how they sound and who listens to them.
-- Drift gradually; the most recent seeds count most.
+- Fan knowledge: favour songs that fans of the seed artists genuinely recommend to one another (fan forums, subreddits, listener-made lists) over songs that merely share a genre tag.
+- Similarity of FEEL, not of genre label: texture, production, mood, tempo, energy, voice, and the scene or community the artists come from. Cross genres freely when the feeling carries across.
+- The most recent seeds count most.${lens ? `\n- ANGLE for this batch: lean on ${lens}.` : ""}
 - Variety: use each artist at most once. At most two songs in total may be by a seed artist.
+- VIBE: score every song for "energy" (0 calm to 10 intense) and "mood" (0 dark or sad to 10 bright or joyful), on one consistent scale, and give a short "genre" (one or two words).${anchor ? ` The new songs will follow "${anchor.artist} - ${anchor.track}": score that song too, as "anchor".` : ""} Listeners must never be shocked: each song's energy and mood must be within ${step} points of the song before it. Different genres are welcome, but the vibe must not jump. Don't put more than two songs of one genre in a row.
 - Ordered so each song follows smoothly from the one before it.
 - REACH: the radio must be a balanced mix of fame levels, whatever the fame of the seeds. Of the ${count} songs, give about ${nNiche} "niche", ${nKnown} "known" and ${nHuge} "huge", and tag each song with its level in "reach":
-  * niche: an artist with roughly 10,000 to 150,000 monthly listeners, such as a small or emerging artist, or a well-loved name in a small scene. Prefer a good album track or a lesser single as well as the artist's best-known songs.
+  * niche: an artist with roughly 10,000 to 150,000 monthly listeners, such as a small or emerging artist, or a well-loved name in a small scene. Prefer a good album track or a lesser single, never the artist's best-known song.
   * known: an artist with a few hundred thousand to a few million monthly listeners, popular in their scene but not a household name.
   * huge: a household name with tens of millions of monthly listeners (think Ariana Grande, Dua Lipa), a song that still fits the feeling.
   Spread the three levels through the list rather than grouping them. Don't guess an artist is niche unless you are sure that song exists.
-The day's theme is a soft guide only; never let it override the similarity to the seeds.
+${
+  nTheme
+    ? `- THEME: about ${nTheme} of the ${count} songs are "theme" songs, the rest "sound" songs; tag each in "lead". Choose a theme song because its lyrics deal with the day's theme (its subject, imagery or emotion), never because of a title match; it must still obey the vibe rule. Choose sound songs purely by similarity to the seeds.`
+    : `- Every song is a "sound" song (tag "lead": "sound"): there is no theme today.`
+}
 
 Seeds, most recent first (weight the first ones most):
 ${seeds.map((r, i) => `${i + 1}. ${r.artist} - ${r.track}`).join("\n")}
@@ -113,18 +120,28 @@ Never suggest songs by these artists: ${blocked.join("; ") || "(none)"}
 
 Rules: original studio recordings only (no live versions, remixes, covers, karaoke or tribute versions). Only real, released songs you are sure exist, with the artist and song title spelled exactly as released.
 Give ${count} songs.
-Answer with JSON: {"songs":[{"artist":"...","track":"...","reach":"niche|known|huge"}]}`;
+Answer with JSON: {${anchor ? '"anchor":{"genre":"...","energy":0,"mood":0},' : ""}"songs":[{"artist":"...","track":"...","reach":"niche|known|huge","lead":"theme|sound","genre":"...","energy":0,"mood":0}]}`;
+      const num = { type: "INTEGER" };
       const j = await json(
         prompt,
         {
           type: "OBJECT",
           properties: {
+            anchor: { type: "OBJECT", properties: { genre: { type: "STRING" }, energy: num, mood: num } },
             songs: {
               type: "ARRAY",
               items: {
                 type: "OBJECT",
-                properties: { artist: { type: "STRING" }, track: { type: "STRING" }, reach: { type: "STRING", enum: ["niche", "known", "huge"] } },
-                required: ["artist", "track", "reach"],
+                properties: {
+                  artist: { type: "STRING" },
+                  track: { type: "STRING" },
+                  reach: { type: "STRING", enum: ["niche", "known", "huge"] },
+                  lead: { type: "STRING", enum: ["theme", "sound"] },
+                  genre: { type: "STRING" },
+                  energy: num,
+                  mood: num,
+                },
+                required: ["artist", "track", "reach", "lead", "genre", "energy", "mood"],
               },
             },
           },
@@ -132,14 +149,23 @@ Answer with JSON: {"songs":[{"artist":"...","track":"...","reach":"niche|known|h
         },
         0.7,
       );
+      const score = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Math.max(0, Math.min(10, Number(v))) : null);
+      const genre = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 30);
       const out = (j.songs || [])
         .map((x) => ({
           artist: String(x.artist || "").trim().slice(0, 80),
           track: String(x.track || "").trim().slice(0, 100),
           tier: ["niche", "known", "huge"].includes(x.reach) ? x.reach : "known",
+          lead: x.lead === "theme" ? "theme" : "sound",
+          genre: genre(x.genre),
+          energy: score(x.energy),
+          mood: score(x.mood),
         }))
         .filter((x) => x.artist && x.track);
-      return out.length ? out : null;
+      if (!out.length) return null;
+      const an = j.anchor && score(j.anchor.energy) != null && score(j.anchor.mood) != null;
+      out.anchor = an ? { energy: score(j.anchor.energy), mood: score(j.anchor.mood), genre: genre(j.anchor.genre) } : null;
+      return out;
     } catch (e) {
       console.warn("Gemini suggestions failed, using ListenBrainz:", e.message);
       return null;

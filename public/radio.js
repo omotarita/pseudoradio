@@ -89,7 +89,7 @@ async function api(path, opt = {}) {
   const t0 = Date.now();
   const r = await fetch(path, {
     method: opt.method || "GET",
-    headers: { "Content-Type": "application/json", "X-Device": device, "X-Name": encodeURIComponent(myName()) },
+    headers: { "Content-Type": "application/json", "X-Device": device, "X-Name": encodeURIComponent(myName()), ...(tuned ? { "X-Listening": "1" } : {}) } /* only a tuned-in page moves the radio on */,
     body: opt.body ? JSON.stringify(opt.body) : undefined,
   });
   const t1 = Date.now(),
@@ -356,17 +356,31 @@ function openShout() {
   );
 }
 
+/* One song row, used by Up next and History so the radio's own picks look the same in both (dotted, lighter). */
+function songRow(x, { auto = false, buttons = "" } = {}) {
+  const { artist, song } = nameOf(x);
+  return `<li class="${auto ? "auto" : ""}"><span>${esc(song || x.title || "YouTube video")}<small>${esc(artist)}${auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${buttons}</li>`;
+}
+/* Redraw a sheet's contents without losing how far it is scrolled. */
+function keepScroll(sh, fn) {
+  const y = sh.scrollTop;
+  fn();
+  sh.scrollTop = y;
+}
+
 /* ---- up next: the queue, the radio's own picks (dotted), and shoutouts you can remove (admins: all of them) ---- */
 function openUpNext() {
   const html = () => {
     const q = state ? state.queue : [],
       s = (state ? state.shouts : []).filter((x) => x.canRemove);
     const item = (x) => {
-      const { artist, song } = nameOf(x);
       const mv = isAdmin()
         ? `<button type="button" class="mv" data-mv="${x.id}:up" aria-label="Move ${esc(x.title)} up">↑</button><button type="button" class="mv" data-mv="${x.id}:down" aria-label="Move ${esc(x.title)} down">↓</button>`
         : "";
-      return `<li class="${x.auto ? "auto" : ""}"><span>${esc(song || x.title)}<small>${esc(artist)}${x.auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${mv}${x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""}</li>`;
+      return songRow(x, {
+        auto: x.auto,
+        buttons: mv + (x.canRemove ? `<button type="button" data-q="${x.id}" aria-label="Remove ${esc(x.title)}">Remove</button>` : ""),
+      });
     };
     return `<h2 id="mt">Up next</h2><p class="sub">Queued songs play first, then song radio</p>
     ${q.length ? `<ul class="list">${q.map(item).join("")}</ul>` : '<p class="sub">Nothing lined up yet.</p>'}
@@ -384,10 +398,11 @@ function openUpNext() {
       sh.querySelectorAll("[data-close]").forEach((b) => (b.onclick = closeSheet));
     };
     bind();
-    modal.rerender = () => {
-      sh.innerHTML = html();
-      bind();
-    };
+    modal.rerender = () =>
+      keepScroll(sh, () => {
+        sh.innerHTML = html();
+        bind();
+      });
   });
 }
 
@@ -440,6 +455,7 @@ function openAdmin() {
         const old = List.querySelector("#bN"),
           typed = old && !clear ? old.value : "",
           focused = !old || document.activeElement === old; /* keep what's typed, and the cursor, when the list redraws */
+        const y = List.closest(".sheet").scrollTop;
         List.innerHTML =
           artists.map((a) => `<li><span>${esc(a.name)}</span><button type="button" data-k="${esc(a.key)}" aria-label="Allow ${esc(a.name)} again">Remove</button></li>`).join("") +
           `<li class="add"><input id="bN" maxlength="80" autocomplete="off" placeholder="Add an artist" aria-label="Add an artist"><button type="button" id="bAdd">Add</button></li>`;
@@ -452,7 +468,8 @@ function openAdmin() {
         );
         const In = List.querySelector("#bN");
         In.value = typed;
-        if (focused) In.focus();
+        List.closest(".sheet").scrollTop = y;
+        if (focused) In.focus({ preventScroll: true });
         List.querySelector("#bAdd").onclick = () => add();
         List.querySelector("#bN").addEventListener("keydown", (e) => {
           if (e.key === "Enter") add();
@@ -697,7 +714,8 @@ function applyState() {
   clearTimeout(endT);
   if (n) {
     const ms = n.startedAt + n.duration * 1000 - sNow();
-    endT = setTimeout(poll, Math.max(ms < 0 ? 4000 : 500, ms + 400));
+    /* a page that isn't tuned in doesn't start the next song, so there is nothing to wait for once this one has ended */
+    if (tuned || ms > 0) endT = setTimeout(poll, Math.max(ms < 0 ? 4000 : 500, ms + 400));
   }
   syncPlayback();
 }
@@ -749,20 +767,33 @@ loadYT();
 poll();
 setInterval(showShout, L.shoutSeconds * 1000);
 showShout();
-$("#cta").onclick = (e) => {
-  tuned = !tuned;
-  const b = e.currentTarget;
+let lastAct = Date.now();
+for (const ev of ["pointerdown", "keydown", "touchstart"]) addEventListener(ev, () => (lastAct = Date.now()), { passive: true });
+/* a tab left tuned in for hours with nobody there stops after a while (the radio only runs while someone is tuned in) */
+setInterval(() => {
+  if (tuned && L.idleUntuneHours && Date.now() - lastAct > L.idleUntuneHours * 36e5) {
+    setTuned(false);
+    toast("Still there? Press to keep jamming.");
+  }
+}, 60000);
+$("#cta").onclick = () => setTuned(!tuned);
+function setTuned(on) {
+  tuned = on;
+  const b = $("#cta");
   b.setAttribute("aria-pressed", tuned);
   b.setAttribute("aria-label", tuned ? "Tuned in. Press to stop listening." : "Tune in to pseudoradio");
   $("#hint").classList.toggle("off", tuned);
   Sand.setTuned(tuned);
   loadedSeq = null;
-  if (tuned) syncPlayback();
-  else {
+  if (tuned) {
+    lastAct = Date.now();
+    poll(); /* starts the radio if it was resting while nobody listened */
+    syncPlayback();
+  } else {
     clearTimeout(waitT);
     if (yt && yt.pauseVideo) yt.pauseVideo();
   }
-};
+}
 $("#bQ").onclick = openQueue;
 $("#bS").onclick = openShout;
 $("#bM").onclick = openUpNext;

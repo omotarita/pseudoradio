@@ -39,6 +39,7 @@ window.Sand = (() => {
 
   let W = 0, H = 0, dpr = 1, CY = 0, baseY = 0, sz = 1;
   let P = [], img, buf;
+  let builtW = 0;
   let state = "text", tuned = false, T = 0, lastT = performance.now(), lastStep = -1;
   let mx = -999, my = -999;
 
@@ -73,18 +74,23 @@ window.Sand = (() => {
     }
     baseY = pts.reduce((m, q) => Math.max(m, q[1]), 0) + 1;
     const N = Math.min(MAX_GRAINS, pts.length), old = P;
+    // while tuned in (wave) the grains must not spring back to the letters, or a resize spells "Tune in" over the music
+    const free = state === "wave" && !reduce;
+    if (free) lastStep = -1;
+    const sx = builtW ? W / builtW : 1; // the bed keeps its shape across a resize: stretch it to the new width
+    builtW = W;
     P = [];
     for (let i = 0; i < N; i++) {
       const q = pts[i], o = old[i];
       P.push({
         tx: q[0], ty: q[1],
-        x: o ? o.x : rnd(0, W), y: o ? o.y : rnd(CY - 120, CY + 120),
+        x: o ? o.x * sx : rnd(0, W), y: o ? o.y : rnd(CY - 120, CY + 120),
         vx: 0, vy: 0,
         u: Math.random(), u2: Math.random(),
         off: Math.pow(Math.random(), 1.6) * 26, // how deep into the bed this grain lies
         kt: 0, kv: 0,
         ph: rnd(0, 6.28), ph2: rnd(0, 6.28),
-        sp: 1, wake: 0,
+        sp: free ? 0 : 1, wake: 0,
         r: o ? o.r : BLACK[0], g: o ? o.g : BLACK[1], b: o ? o.b : BLACK[2],
         tr: 0, tg: 0, tb: 0, cw: 0,
         cr: rnd(2, 5), // how quickly this grain changes colour

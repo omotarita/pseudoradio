@@ -689,8 +689,21 @@ textarea:focus-visible {
   border-radius: 12px;
 }
 
+/* tablets and below: the shoutout ticker gets its own row, so the meter and buttons can't squeeze it */
+@media (max-width: 900px) {
+  .sh {
+    flex: 1 1 100%;
+  }
+}
+
 /* phones: everything fits in one screen, no scrolling */
 @media (max-width: 640px) {
+  .meter .ml {
+    display: none; /* the bar alone; its title says what it is */
+  }
+  .meter i {
+    width: 40px;
+  }
   .ui {
     padding: 8px 12px 10px;
     gap: 6px;
@@ -715,7 +728,7 @@ textarea:focus-visible {
     display: none;
   }
   .sh {
-    flex: 1 1 0;
+    flex: 1 1 100%;
     gap: 8px;
   }
   .ib {
