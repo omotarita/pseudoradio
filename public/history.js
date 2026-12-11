@@ -101,7 +101,8 @@
               .map((s) => {
                 const { song } = nameOf(s);
                 return songRow(s, {
-                  auto: s.src === "a",
+                  auto: s.src === "a" || s.src === "d",
+                  label: s.src === "d" ? "default playlist" : "radio pick",
                   buttons: admin ? `<button type="button" data-h="${s.id}" aria-label="Remove ${esc(song || "song")} from History">Remove</button>` : "",
                 });
               })

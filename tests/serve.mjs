@@ -41,7 +41,7 @@ if (process.env.DEMO !== "0") {
   const q = db.raw.prepare("insert into queue (kind, video_id, title, author, artist, track, duration, owner, created_at) values (?,?,?,?,?,?,?,?,?)");
   NAMES.forEach(([a, t], i) => q.run(i < 4 ? "user" : "auto", "DEMOVID" + String(i % 3).padStart(4, "0"), `${a} - ${t}`, a, a, t, 200, i < 4 ? "demo-owner" : null, Date.now() + i));
   const p = db.raw.prepare("insert into plays (day, video_id, title, author, artist, track, src, played_at) values (?,?,?,?,?,?,?,?)");
-  NAMES.concat(NAMES).forEach(([a, t], i) => p.run("2026-01-01", "DEMOVID0000", `${a} - ${t}`, a, a, t, i % 3 === 0 ? "q" : "a", i + 1));
+  NAMES.concat(NAMES).forEach(([a, t], i) => p.run("2026-01-01", "DEMOVID0000", `${a} - ${t}`, a, a, t, ["q", "a", "d"][i % 3], i + 1));
   db.raw.prepare("insert into themes (day, title, description, palette, author, author_name, created_at, updated_at) values ('2026-01-01','Rainy day','slow','mellow','x','n',1,1)").run();
   if (process.env.ADMIN) db.raw.prepare("insert into quota (day, slot, used) values (?, 0, 8000)").run(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()));
 }

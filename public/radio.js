@@ -356,10 +356,10 @@ function openShout() {
   );
 }
 
-/* One song row, used by Up next and History so the radio's own picks look the same in both (dotted, lighter). */
-function songRow(x, { auto = false, buttons = "" } = {}) {
+/* One song row, used by Up next and History. Songs nobody queued (the radio's picks, the default playlist) are dotted and lighter, with a qualifier after the artist. */
+function songRow(x, { auto = false, label = "radio pick", buttons = "" } = {}) {
   const { artist, song } = nameOf(x);
-  return `<li class="${auto ? "auto" : ""}"><span>${esc(song || x.title || "YouTube video")}<small>${esc(artist)}${auto ? (artist ? " · " : "") + "radio pick" : ""}</small></span>${buttons}</li>`;
+  return `<li class="${auto ? "auto" : ""}"><span>${esc(song || x.title || "YouTube video")}<small>${esc(artist)}${auto ? (artist ? " · " : "") + esc(label) : ""}</small></span>${buttons}</li>`;
 }
 /* Redraw a sheet's contents without losing how far it is scrolled. */
 function keepScroll(sh, fn) {
